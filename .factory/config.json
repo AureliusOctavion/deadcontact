@@ -1,0 +1,24 @@
+{
+  "default_branch": "main",
+  "install": "uv sync --locked",
+  "commands": {
+    "format": "uv run --locked ruff format --check .",
+    "lint": "uv run --locked ruff check .",
+    "types": "uv run --locked mypy",
+    "unit": "uv run --locked pytest -q --cov",
+    "build": "uv build",
+    "run": "uv run --locked deadcontact"
+  },
+  "fast": ["format", "lint", "types", "unit"],
+  "risky_paths": [
+    ".github/",
+    ".factory/",
+    "action.yml",
+    "src/deadcontact/urlcheck.py",
+    "src/deadcontact/rdap.py",
+    "src/deadcontact/github.py",
+    "src/deadcontact/history.py"
+  ],
+  "timeout_seconds": 900,
+  "loop": {"apt": [], "model": "sonnet"}
+}

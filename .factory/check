@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Factory check for this repo. Commands come from .factory/config.json.
+
+  .factory/check fast     quick checks
+  .factory/check full     every check plus gitleaks; records a pass
+  .factory/check status   runs nothing; succeeds only if the files still match the last pass
+"""
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+ORDER = ["format", "lint", "types", "unit", "integration", "build"]
+FAST = ["format", "lint", "types", "unit"]
+TAIL = 60
+
+
+def git(root, *args):
+    return subprocess.run(["git", "-c", "core.fsmonitor=false", "-C", root, *args], check=True, stdout=subprocess.PIPE).stdout
+
+
+def files(root):
+    out = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    return sorted({p for p in out.split(b"\0") if p})
+
+
+def snapshot(root):
+    """Hash tracked and untracked, non-ignored files. Staging does not change it."""
+    snap = {}
+    for rel in files(root):
+        path = os.path.join(os.fsencode(root), rel)
+        name = os.fsdecode(rel).encode("utf-8", "backslashreplace").decode()
+        if os.path.islink(path):
+            snap[name] = "link:" + hashlib.sha256(os.readlink(path)).hexdigest()
+        elif os.path.isdir(path):        # submodule
+            r = subprocess.run(["git", "-C", os.fsdecode(path), "rev-parse", "HEAD"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            snap[name] = "sub:" + r.stdout.decode().strip()
+        elif os.path.exists(path):       # a deleted file is simply absent
+            h = hashlib.sha256()
+            with open(path, "rb") as f:
+                for block in iter(lambda: f.read(1 << 20), b""):
+                    h.update(block)
+            snap[name] = ("x:" if os.stat(path).st_mode & 0o100 else "f:") + h.hexdigest()
+    return snap
+
+
+def digest(snap):
+    return hashlib.sha256(json.dumps(snap, sort_keys=True).encode()).hexdigest()
+
+
+def stamp_path(root):
+    gd = os.fsdecode(git(root, "rev-parse", "--absolute-git-dir").strip())
+    return os.path.join(gd, "factory", "last-pass.json")
+
+
+def changed(a, b):
+    return sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
+
+
+def listing(names):
+    return ", ".join(names[:5]) + (" and %d more" % (len(names) - 5) if len(names) > 5 else "")
+
+
+def run(name, cmd, root, limit):
+    t = time.time()
+    try:
+        r = subprocess.run(cmd, shell=isinstance(cmd, str), cwd=root, stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=limit)
+        code, out = r.returncode, r.stdout
+    except subprocess.TimeoutExpired as e:
+        code, out = "timeout after %ss" % limit, e.stdout or b""
+    took = time.time() - t
+    if code == 0:
+        return "%s ok (%.1fs)" % (name, took), True
+    lines = out.decode("utf-8", "replace").rstrip().splitlines()
+    print("--- %s FAILED (exit %s): %s" % (name, code, cmd if isinstance(cmd, str) else " ".join(cmd)))
+    if len(lines) > TAIL:
+        print("... %d earlier lines hidden" % (len(lines) - TAIL))
+    print("\n".join(lines[-TAIL:]))
+    return "%s FAILED" % name, False
+
+
+def gitleaks(root, limit):
+    """Scan exactly the files the fingerprint covers, so ignored files such as .env are left out."""
+    if not shutil.which("gitleaks"):
+        print("--- secrets FAILED: gitleaks is not installed. Ask the user to install it (macOS: brew install gitleaks).")
+        return "secrets FAILED", False
+    tmp = tempfile.mkdtemp(prefix="factory-leaks-")
+    try:
+        for rel in files(root):
+            src, dst = os.path.join(os.fsencode(root), rel), os.path.join(os.fsencode(tmp), rel)
+            if os.path.isfile(src) and not os.path.islink(src):
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                shutil.copyfile(src, dst)
+        return run("secrets", ["gitleaks", "dir", tmp, "--no-banner", "--redact", "--verbose", "--log-level", "error"], root, limit)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def check(root, mode):
+    with open(os.path.join(root, ".factory", "config.json")) as f:
+        cfg = json.load(f)
+    cmds, limit = cfg.get("commands", {}), cfg.get("timeout_seconds", 900)
+    names = ORDER if mode == "full" else cfg.get("fast", FAST)
+    before = snapshot(root)
+    done, ok = [], True
+    for name in names:
+        if cmds.get(name):
+            line, good = run(name, cmds[name], root, limit)
+            done.append(line)
+            ok &= good
+    if not done:                      # a secret scan alone proves nothing about the code
+        print("no commands configured in .factory/config.json")
+        ok = False
+    if mode == "full":
+        line, good = gitleaks(root, limit)
+        done.append(line)
+        ok &= good
+    print("%s check: %s [%s]" % (mode, "PASS" if ok else "FAIL", "; ".join(done)))
+    if not ok or mode != "full":
+        return 0 if ok else 1
+    after = snapshot(root)
+    if after != before:
+        print("NOT RECORDED: files changed while the check ran: %s. Run it again." % listing(changed(before, after)))
+        return 1
+    path = stamp_path(root)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "w") as f:
+        json.dump({"fingerprint": digest(after), "time": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "files": after}, f)
+    os.replace(path + ".tmp", path)
+    print("pass recorded: %s" % digest(after)[:12])
+    return 0
+
+
+def status(root):
+    try:
+        with open(stamp_path(root)) as f:
+            last = json.load(f)
+    except FileNotFoundError:
+        print("status: NO PASS RECORDED. Run .factory/check full first.")
+        return 1
+    now = snapshot(root)
+    if digest(now) != last["fingerprint"]:
+        print("status: CHANGED since the pass at %s: %s. Run .factory/check full again."
+              % (last["time"], listing(changed(last["files"], now))))
+        return 1
+    print("status: OK, files match the full check that passed at %s" % last["time"])
+    return 0
+
+
+def main():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    mode = sys.argv[1] if len(sys.argv) == 2 else ""
+    if mode == "status":
+        return status(root)
+    if mode in ("fast", "full"):
+        return check(root, mode)
+    print(__doc__.strip())
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
