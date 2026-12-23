@@ -303,3 +303,46 @@ def test_other_symlinks_are_skipped(network: FakeNetwork, answer: httpx.Response
 def test_not_found_is_its_own_error(network: FakeNetwork) -> None:
     with pytest.raises(NotFoundError):
         client(network).find_policy(REPO)
+
+
+@pytest.mark.parametrize(
+    ("status", "headers", "body", "seconds"),
+    [
+        (429, {}, "", 60),
+        (429, {"retry-after": "300"}, "", 300),
+        (429, {"retry-after": "5"}, "", 60),
+        (429, {"retry-after": "soon"}, "", 60),
+        (403, {"x-ratelimit-remaining": "0", "x-ratelimit-reset": "2800"}, "", 1800),
+        (403, {"x-ratelimit-remaining": "0", "x-ratelimit-reset": "5"}, "", 60),
+        (403, {}, "You have exceeded a secondary rate limit", 60),
+        (403, {}, "Forbidden", None),
+        (500, {}, "", None),
+    ],
+)
+def test_rate_limit(
+    network: FakeNetwork, status: int, headers: dict[str, str], body: str, seconds: float | None
+) -> None:
+    url = f"/repos/{REPO}"
+    network.github[url] = httpx.Response(status, headers=headers, text=body)
+    github = GitHubClient(network.http(), now=network.clock)  # the clock shows 1000
+
+    for _ in range(2):
+        with pytest.raises(GitHubError):
+            github.current_name(REPO)
+
+    # While the limit lasts, GitHub is not asked again.
+    assert network.http_requests[f"https://api.github.com{url}"] == (1 if seconds else 2)
+    assert github.take_rate_limit() == seconds
+    assert github.take_rate_limit() is None
+
+
+def test_requests_continue_after_the_rate_limit(network: FakeNetwork) -> None:
+    github = GitHubClient(network.http(), now=network.clock)
+    network.github[f"/repos/{REPO}"] = httpx.Response(429)
+    with pytest.raises(GitHubError):
+        github.current_name(REPO)
+    network.repository(REPO, {})
+    network.clock.now += 61
+
+    assert github.current_name(REPO) == REPO
+    assert github.take_rate_limit() == 0

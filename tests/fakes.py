@@ -123,11 +123,16 @@ class FakeNetwork:
         dns = DnsClient(self.query, ("1", "2"))
         return SafeHttp(dns.addresses, lambda: httpx.MockTransport(self.respond))
 
-    def engine(self, cache: Cache | None = None, token: str | None = None) -> Engine:
+    def clients(
+        self, cache: Cache | None = None, token: str | None = None
+    ) -> tuple[DnsClient, RdapClient, SafeHttp, GitHubClient]:
         dns = DnsClient(self.query, ("1", "2"))
         http, clock = self.http(), self.clock
         rdap = RdapClient(http, cache, clock, clock.sleep, jitter=lambda: 0.0)
-        return Engine(dns, rdap, http, GitHubClient(http, token), sleep=clock.sleep)
+        return dns, rdap, http, GitHubClient(http, token, now=clock)
+
+    def engine(self, cache: Cache | None = None, token: str | None = None) -> Engine:
+        return Engine(*self.clients(cache, token), sleep=self.clock.sleep)
 
 
 def raw(status: int, body: str = "", headers: httpx.Headers | None = None) -> httpx.Response:

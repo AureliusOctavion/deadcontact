@@ -13,10 +13,14 @@ SCHEMA_VERSION = 1
 
 
 def render(result: ScanResult, now: datetime) -> str:
+    return json.dumps(document(result, now), indent=2) + "\n"
+
+
+def document(result: ScanResult, now: datetime) -> object:
     facts, judgement = result.facts, result.judgement
     discovery = facts.discovery
     checked = {id(item.contact) for item in facts.contacts}
-    document = {
+    contents = {
         "schema_version": SCHEMA_VERSION,
         "tool": {"name": "deadcontact", "version": TOOL_VERSION},
         "timestamp": now,
@@ -42,7 +46,7 @@ def render(result: ScanResult, now: datetime) -> str:
         ],
         "notes": [*judgement.notes, LIMITATION],
     }
-    return json.dumps(_plain(document), indent=2) + "\n"
+    return _plain(contents)
 
 
 def _fields(item: object) -> dict[str, object]:

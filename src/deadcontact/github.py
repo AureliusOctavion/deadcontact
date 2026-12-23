@@ -3,7 +3,8 @@
 import base64
 import json
 import re
-from collections.abc import Mapping
+import time
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -23,6 +24,8 @@ API = f"https://{GITHUB_API_HOST}"
 MAX_JSON_BYTES = 10 * 1024 * 1024  # a folder can list many thousands of files
 JSON_TYPE = "application/vnd.github+json"
 RAW_TYPE = "application/vnd.github.raw+json"
+MIN_WAIT = 60.0
+_DIGITS = re.compile(r"[0-9]{1,12}")
 UNEXPECTED = "GitHub sent an unexpected answer"
 
 _NAME = r"([A-Za-z0-9][A-Za-z0-9_-]{0,38})/([A-Za-z0-9._-]{1,100}?)"
@@ -76,9 +79,26 @@ def _repository(match: re.Match[str] | None) -> str | None:
 
 
 class GitHubClient:
-    def __init__(self, http: SafeHttp, token: str | None = None) -> None:
+    def __init__(
+        self,
+        http: SafeHttp,
+        token: str | None = None,
+        *,
+        now: Callable[[], float] = time.time,
+    ) -> None:
         self._http = http
         self._token = token
+        self._now = now
+        self._limited_until: float | None = None
+
+    @property
+    def has_token(self) -> bool:
+        return self._token is not None
+
+    def take_rate_limit(self) -> float | None:
+        """Seconds to wait if the rate limit was reached since the last call, otherwise None."""
+        until, self._limited_until = self._limited_until, None
+        return None if until is None else max(0.0, until - self._now())
 
     def current_name(self, repository: str) -> str:
         """The repository's name after renames and transfers."""
@@ -218,6 +238,10 @@ class GitHubClient:
         return document
 
     def _get(self, url: str, accept: str, max_bytes: int) -> Response:
+        advice = "" if self._token else "; set GITHUB_TOKEN for a higher limit"
+        limited = f"GitHub's rate limit was reached{advice}"
+        if self._limited_until is not None and self._now() < self._limited_until:
+            raise GitHubError(limited)  # asking again would only make it longer
         try:
             response = self._http.fetch(
                 url,
@@ -233,10 +257,14 @@ class GitHubClient:
             return response
         if status == 429 or (
             status == 403
-            and (headers.get("x-ratelimit-remaining") == "0" or "retry-after" in headers)
+            and (
+                headers.get("x-ratelimit-remaining") == "0"
+                or "retry-after" in headers
+                or b"rate limit" in response.body.lower()
+            )
         ):
-            advice = "" if self._token else "; set GITHUB_TOKEN for a higher limit"
-            raise GitHubError(f"GitHub's rate limit was reached{advice}")
+            self._limited_until = self._now() + _seconds_to_wait(headers, self._now())
+            raise GitHubError(limited)
         if status == 401:
             raise GitHubError("GitHub rejected the token")
         if status == 404:
@@ -244,6 +272,17 @@ class GitHubClient:
         if status == 409:
             raise _EmptyRepositoryError("the repository is empty")
         raise GitHubError(f"GitHub returned HTTP {status}")
+
+
+def _seconds_to_wait(headers: Mapping[str, str], now: float) -> float:
+    """At least a minute, which GitHub asks for if it does not say how long."""
+    retry_after, reset = headers.get("retry-after", ""), headers.get("x-ratelimit-reset", "")
+    seconds = 0.0
+    if _DIGITS.fullmatch(retry_after):
+        seconds = float(retry_after)
+    elif headers.get("x-ratelimit-remaining") == "0" and _DIGITS.fullmatch(reset):
+        seconds = float(reset) - now
+    return max(seconds, MIN_WAIT)
 
 
 def _parse(response: Response) -> object:

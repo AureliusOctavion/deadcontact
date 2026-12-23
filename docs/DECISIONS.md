@@ -272,6 +272,30 @@ uv ignores the scanned repository's uv settings.
 `tests/fixtures/sarif/sarif-schema-2.1.0.json` is an unchanged copy of the OASIS schema (errata 01),
 so that tests need no network.
 
+## Milestone 7 (2026-12-23)
+
+### Hidden groups cannot be calculated
+The specification asks to hide groups smaller than 5. That alone is not enough: if 97 of 100 projects
+are shown, the hidden group is 3. So further groups are hidden until at least two are, with 5 or more
+projects together. For a single finding, the projects without it are also a group. Findings that count
+the same projects as another table are hidden together with it. **Tradeoff:** a small survey shows
+little, and with fewer than 5 projects nothing but the sample size.
+
+### The number of projects that could not be scanned is always shown
+Even if it is below 5. The specification asks for the error rate, and it says nothing about the
+security of any project. The reasons are only in the private file.
+
+### A scan that hit GitHub's rate limit is repeated
+A normal scan goes on without some GitHub facts and says so. In a survey that would quietly turn
+into "unknown", so the attempt is discarded, and the project is scanned again after the wait.
+
+### The survey stops after 10 failures in a row
+Then the network or the token is probably at fault. `--resume` tries failed projects again, but not
+projects that do not exist.
+
+### Progress shows no project names
+Only counts, because terminal output is easily shared or logged.
+
 ## Known limitations to document
 - A recently expired domain that the registrar has parked can still look healthy.
 - Nearly every link in a policy headed "Reporting a vulnerability" counts as a reporting link.

@@ -4,6 +4,7 @@ import io
 import ipaddress
 import os
 import sys
+import time
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -11,7 +12,7 @@ from pathlib import Path
 import click
 from rich.console import Console
 
-from deadcontact import dnscheck, safehttp
+from deadcontact import dnscheck, safehttp, survey
 from deadcontact.cache import Cache, default_directory
 from deadcontact.config import (
     FAIL_ON,
@@ -71,11 +72,18 @@ def _github_token() -> str | None:
     return token or None
 
 
-def _new_engine(resolvers: tuple[str, ...], timeout: float | None, *, use_cache: bool) -> Engine:
+Clients = tuple[DnsClient, RdapClient, SafeHttp, GitHubClient]
+
+
+def _new_clients(resolvers: tuple[str, ...], timeout: float | None, *, use_cache: bool) -> Clients:
     dns = DnsClient(udp_query(timeout or dnscheck.DEFAULT_TIMEOUT), resolvers)
     http = SafeHttp(dns.addresses, timeout=timeout or safehttp.DEFAULT_TIMEOUT)
     rdap = RdapClient(http, Cache(default_directory()) if use_cache else None)
-    return Engine(dns, rdap, http, GitHubClient(http, _github_token()))
+    return dns, rdap, http, GitHubClient(http, _github_token())
+
+
+def _new_engine(resolvers: tuple[str, ...], timeout: float | None, *, use_cache: bool) -> Engine:
+    return Engine(*_new_clients(resolvers, timeout, use_cache=use_cache))
 
 
 def _check_ignores(
@@ -212,6 +220,65 @@ def _write_report(
         count = len(result.judgement.findings)
         summary = result.judgement.summary.value
         click.echo(f"{summary}, findings: {count}. Report written to {output}.", err=True)
+
+
+@main.command("survey")
+@click.option(
+    "--input",
+    "source",
+    required=True,
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    help="File with one owner/repo on each line.",
+)
+@click.option(
+    "--output-dir",
+    "directory",
+    required=True,
+    type=click.Path(file_okay=False, path_type=Path),
+    help="Folder for the results.",
+)
+@click.option("--resume", is_flag=True, help="Continue a survey, and retry what failed.")
+def survey_command(source: Path, directory: Path, resume: bool) -> None:
+    """Scan many GitHub repositories and write totals without names.
+
+    The totals are in aggregate.json and aggregate.md. The results for each project are in
+    results.private.jsonl, which must not be published, because it would help attackers. Read
+    docs/ETHICS.md first.
+    """
+
+    def progress(text: str) -> None:
+        click.echo(text, err=True)
+
+    try:
+        projects = survey.read_projects(source)
+        clients = _new_clients(DEFAULT_RESOLVERS, None, use_cache=True)
+        github = clients[3]
+        results = survey.Results(directory, resume=resume)
+        progress(
+            f"Warning: {directory / survey.RESULTS_NAME} will name projects with problems. "
+            "Never publish it."
+        )
+        if not github.has_token:
+            progress("Without GITHUB_TOKEN, GitHub allows only a few projects an hour.")
+        survey.run(
+            projects,
+            results,
+            lambda: Engine(*clients),
+            github,
+            now=lambda: datetime.now(UTC),
+            sleep=time.sleep,
+            progress=progress,
+        )
+        survey.write_aggregates(directory, projects, results)
+    except survey.SurveyError as error:
+        raise ScanError(f"{error}.") from error
+    except OSError as error:
+        raise ScanError(f"cannot write to {directory}: {error.strerror}.") from error
+    except KeyboardInterrupt as error:
+        raise ScanError("interrupted. Use --resume to continue.") from error
+    progress(f"Totals written to {directory / 'aggregate.md'}.")
+    if any(results.records[p.lower()]["status"] == survey.FAILED for p in projects):
+        progress("Some projects failed. Use --resume to try them again.")
 
 
 @main.group()

@@ -54,6 +54,19 @@ Copy [the example workflow](docs/examples/workflow.yml). It runs **every week** 
 push, because a domain can expire without any commit. It fetches the full git history, which is
 needed to see when a contact was added.
 
+## Surveys
+
+```sh
+uv run deadcontact survey --input projects.txt --output-dir results
+```
+
+This scans every `owner/repo` in a file and writes totals without names to `aggregate.json` and
+`aggregate.md`. Set `GITHUB_TOKEN`, or GitHub allows only a few projects an hour. If the survey is
+interrupted, add `--resume` to continue.
+
+**`results.private.jsonl` names projects with problems and must never be published.** Read
+[docs/ETHICS.md](docs/ETHICS.md) before you run a survey.
+
 ## Development
 
 Requires [uv](https://docs.astral.sh/uv/).
