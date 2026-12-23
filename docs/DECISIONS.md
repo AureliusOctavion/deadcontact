@@ -49,5 +49,50 @@ afterwards if the code under test swallowed the error.
 ### SARIF validation
 `jsonschema` is a development dependency, used only to validate SARIF output in tests.
 
+## Milestone 1 (2026-12-22)
+
+### Text patterns instead of a Markdown parser
+Contacts are found with bounded patterns over the text, plus a small scan for headings, code blocks,
+comments, images and reference links. This handles Markdown, reStructuredText, AsciiDoc and plain
+text alike and needs no new dependency. **Tradeoff:** unusual markup can be misread, which a full
+parser for each format would avoid.
+
+### Never shorten a domain
+A cut-off domain is a different domain, and could cause a false hijack warning. Unexpected
+characters therefore make a contact malformed instead of ending it early, and a file over 1 MiB is
+cut at a line end. The one exception is text in another script glued to the end, as in Chinese or
+Japanese, because no top-level domain mixes Latin with other scripts.
+
+### HTML comments and images
+Emails and URLs in HTML comments are ignored, because readers do not see them. A comment inside a
+code block is visible, so it counts. A badge is ignored together with its link.
+
+### Role of a link
+- The link's own text is part of its line, so a URL containing "report" counts as reporting.
+- A reference-style link takes its role from the places that use it. Its location is the definition,
+  because that is the line to fix.
+- A link to `/security/advisories/new` is always reporting.
+
+### Emails for other purposes
+An email is incidental if its line mentions another purpose, such as sales, unless the line also
+mentions security, vulnerabilities or disclosure.
+
+### Relative GitHub links
+`../../security/advisories/new` and similar links are PVR links to the project's own repository.
+
+### Extra contact kind: `template`
+Unfilled text such as `[INSERT CONTACT METHOD]` does not show whether an email or a URL was meant,
+so it has its own kind. It is always a placeholder.
+
+### Not treated as contacts
+Package versions (`name@1.2.3`), names without a dot (`checkout@v4`), SSH addresses
+(`git@host:path`), image names (`logo@2x.png`), and `name AT example.com` without "DOT". Email names
+with non-ASCII letters before the `@` are not supported.
+
+### Symlinks
+A symlink to a file inside the repository is followed. One that leaves it, or points into `.git`
+(which can hold credentials), is refused and recorded, and the next candidate is used.
+
 ## Known limitations to document
 - A recently expired domain that the registrar has parked can still look healthy.
+- Nearly every link in a policy headed "Reporting a vulnerability" counts as a reporting link.

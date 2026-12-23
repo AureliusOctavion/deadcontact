@@ -1,0 +1,13 @@
+1 email reporting security@example.com placeholder
+1 email reporting a@sub.example.org placeholder
+1 email reporting b@corp.invalid placeholder
+2 template reporting [INSERT CONTACT METHOD] placeholder
+3 email reporting your-email@ placeholder
+3 email reporting your-email@quillfern.dev placeholder
+3 email reporting root@localhost placeholder
+4 url reporting https://example.com/report placeholder
+4 url reporting http://localhost:8080/ placeholder
+4 email reporting security@yourdomain.com placeholder
+5 url reporting https://github.com/ placeholder
+6 github_pvr reporting owner/repo placeholder
+6 url reporting https://{{ placeholder

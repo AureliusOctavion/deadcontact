@@ -1,1 +1,3 @@
 * text=auto eol=lf
+# These files test line endings, so git must not change them
+tests/fixtures/policies/* -text

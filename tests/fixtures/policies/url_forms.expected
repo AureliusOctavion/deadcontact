@@ -1,0 +1,6 @@
+1 url reporting https://quillfern.dev/Path/?q=A
+1 url reporting http://www.quillfern.dev/www
+1 url reporting https://quillfern.dev:8443/x
+2 url reporting https://quillfern.dev/bold
+2 url reporting https://quillfern.dev/quoted
+3 url reporting https://quillfern.dev/f?email=user@otherplace.dev

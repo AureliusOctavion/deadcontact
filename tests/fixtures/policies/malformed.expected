@@ -1,0 +1,8 @@
+1 email reporting security@quillfern..dev malformed
+1 email reporting security@192.0.2.7 malformed
+1 email reporting security@[192.0.2.8] malformed
+2 email reporting security@quill_fern.dev malformed
+2 email reporting security@quillfern malformed
+3 url reporting http://192.0.2.9/report malformed
+3 url reporting https://[2001:db8::1]/report malformed
+3 url reporting https://quillfern.dev:99999/ malformed
