@@ -40,6 +40,13 @@ sys.addaudithook(_guard.hook)  # audit hooks cannot be removed, so ``active`` sw
 
 
 @pytest.fixture(autouse=True)
+def clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CI and developers' shells set these, and they change what a scan does."""
+    for name in ("GITHUB_ACTIONS", "GITHUB_REPOSITORY", "GITHUB_TOKEN", "GH_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture(autouse=True)
 def network_guard(request: pytest.FixtureRequest) -> Iterator[NetworkGuard]:
     _guard.attempts.clear()
     _guard.active = request.node.get_closest_marker("live") is None

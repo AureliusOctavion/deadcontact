@@ -1,3 +1,4 @@
+import ssl
 from collections.abc import Callable, Iterator
 
 import httpx
@@ -6,6 +7,8 @@ import pytest
 from deadcontact.dnscheck import Lookup
 from deadcontact.models import DnsOutcome
 from deadcontact.safehttp import (
+    CertificateError,
+    ConnectionRefused,
     HttpError,
     RefusedError,
     Response,
@@ -22,7 +25,16 @@ UNSAFE = [
     *["::", "::1", "fe80::1", "fc00::1", "fd00:ec2::254", "ff02::1", "2001:db8::1"],
     *["::ffff:127.0.0.1", "::ffff:10.0.0.1", "::ffff:169.254.169.254", "::ffff:8.8.8.8"],
     *["::127.0.0.1", "64:ff9b::a00:1", "64:ff9b:1::1", "2002:a00:1::1", "2001:0:a00:1::1"],
-    *["fe80::1%eth0", "", "localhost", "127.1", "2130706433"],
+    *[
+        "2001:20::1",
+        "3fff::1",
+        "2002:808:808::1",
+        "fe80::1%eth0",
+        "",
+        "localhost",
+        "127.1",
+        "2130706433",
+    ],
 ]
 
 
@@ -60,7 +72,7 @@ class Web:
 
     def get(self, url: str, max_bytes: int = 100, https_only: bool = False) -> Response:
         http = SafeHttp(self.resolve, lambda: httpx.MockTransport(self.respond))
-        return http.get(url, max_bytes=max_bytes, https_only=https_only)
+        return http.fetch(url, max_bytes=max_bytes, https_only=https_only)
 
 
 def redirect(location: str) -> Callable[[], httpx.Response]:
@@ -120,7 +132,7 @@ def test_dns_is_checked_again_for_every_hop() -> None:
     )
 
     with pytest.raises(RefusedError):
-        http.get("https://quillfern.dev/", max_bytes=1)
+        http.fetch("https://quillfern.dev/", max_bytes=1)
     assert len(web.requests) == 1
 
 
@@ -192,7 +204,7 @@ def test_a_slow_drip_is_cut_off() -> None:
     )
 
     with pytest.raises(HttpError, match="too long"):
-        http.get("https://quillfern.dev/", max_bytes=1000)
+        http.fetch("https://quillfern.dev/", max_bytes=1000)
 
 
 def test_tries_the_next_address_and_then_gives_up() -> None:
@@ -230,3 +242,73 @@ def test_real_transport_checks_certificates_and_ignores_proxies(
     context = pool._ssl_context
     assert context is not None
     assert context.check_hostname
+
+
+def wrapped(cause: Exception) -> httpx.ConnectError:
+    """httpx reports the original error as the cause of a cause."""
+    middle = RuntimeError("inner library")
+    middle.__cause__ = cause
+    error = httpx.ConnectError("failed")
+    error.__context__ = middle
+    return error
+
+
+def certificate_problem(code: int) -> Exception:
+    error = ssl.SSLCertVerificationError("bad certificate")
+    error.verify_code = code
+    return error
+
+
+@pytest.mark.parametrize(
+    ("cause", "expected", "message"),
+    [
+        (certificate_problem(10), CertificateError, "is expired"),
+        (certificate_problem(62), CertificateError, "different host name"),
+        (certificate_problem(20), HttpError, "could not be verified"),
+        (ConnectionRefusedError(), ConnectionRefused, "refused"),
+        (OSError("no route to host"), HttpError, "ConnectError for quillfern.dev"),
+    ],
+)
+def test_connection_failures_are_told_apart(
+    cause: Exception, expected: type[HttpError], message: str
+) -> None:
+    def fail() -> httpx.Response:
+        raise wrapped(cause)
+
+    with pytest.raises(HttpError, match=message) as caught:
+        Web({"https://quillfern.dev/": fail}).get("https://quillfern.dev/")
+    assert type(caught.value) is expected
+
+
+# --- The GitHub token ---------------------------------------------------------------------------
+
+API_URL = "https://api.github.com/x"
+
+
+def token_sent_to(web: Web, url: str) -> list[tuple[str, str | None]]:
+    web.hosts |= {"api.github.com": (PUBLIC,), "api.github.com.evil.dev": (PUBLIC,)}
+    http = SafeHttp(web.resolve, lambda: httpx.MockTransport(web.respond))
+    http.fetch(url, max_bytes=10, github_token="secret")  # noqa: S106
+    return [(r.headers["host"], r.headers.get("authorization")) for r in web.requests]
+
+
+def test_token_goes_to_the_github_api() -> None:
+    assert token_sent_to(Web(), API_URL) == [("api.github.com", "Bearer secret")]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://api.github.com/x",
+        "http://api.github.com:443/x",
+        "https://api.github.com:80/x",
+        "https://quillfern.dev/x",
+        "https://api.github.com.evil.dev/x",
+    ],
+)
+def test_token_goes_nowhere_else(url: str) -> None:
+    ((_, sent),) = token_sent_to(Web(), url)
+    assert sent is None
+
+    after_redirect = token_sent_to(Web({API_URL: redirect(url)}), API_URL)
+    assert [sent for _, sent in after_redirect] == ["Bearer secret", None]

@@ -1,6 +1,7 @@
 """Run the pipeline: find the policy, extract contacts, collect facts, judge them."""
 
 import threading
+import time
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
@@ -11,21 +12,27 @@ from deadcontact.discover import find_local_policy
 from deadcontact.dnscheck import DnsClient
 from deadcontact.domains import InvalidDomainError, normalize_domain, registrable_domain
 from deadcontact.extract import extract_contacts
+from deadcontact.github import GitHubClient, GitHubError, NotFoundError
 from deadcontact.models import (
+    OWN_REPOSITORY,
     Contact,
     ContactFacts,
     ContactKind,
+    Discovery,
     DnsOutcome,
     Judgement,
     MailService,
     MailTarget,
     ProjectFacts,
+    PvrCheck,
     Registration,
     Role,
     settle,
 )
 from deadcontact.rdap import RdapClient
 from deadcontact.rules import judge
+from deadcontact.safehttp import SafeHttp
+from deadcontact.urlcheck import check_url
 
 T = TypeVar("T")
 
@@ -36,39 +43,114 @@ MAX_MAIL_TARGETS = 10
 
 @dataclass(frozen=True, slots=True)
 class ScanResult:
-    target: str
+    target: str  # the folder or repository that was scanned
+    is_remote: bool
     contacts: tuple[Contact, ...]  # everything that was extracted, checked or not
     facts: ProjectFacts
     judgement: Judgement
 
 
 class Engine:
-    def __init__(self, dns: DnsClient, rdap: RdapClient, workers: int = WORKERS) -> None:
+    def __init__(
+        self,
+        dns: DnsClient,
+        rdap: RdapClient,
+        http: SafeHttp,
+        github: GitHubClient,
+        *,
+        workers: int = WORKERS,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
         self._dns = dns
         self._rdap = rdap
+        self._http = http
+        self._github = github
         self._workers = workers
+        self._sleep = sleep
         self._registrations: _Once[Registration] = _Once()
+        self._reporting: _Once[PvrCheck | None] = _Once()
 
-    def scan_local(self, root: Path, *, all_links: bool = False) -> ScanResult:
+    def scan_local(
+        self, root: Path, *, repository: str | None = None, all_links: bool = False
+    ) -> ScanResult:
+        """Scan a folder. ``repository`` is the GitHub repository it belongs to, if known."""
         discovery = find_local_policy(root)
+        own = self._own_reporting(repository) if repository else None
+        return self._scan(
+            str(root), discovery, own, is_remote=False, inherited=False, all_links=all_links
+        )
+
+    def scan_github(self, repository: str, *, all_links: bool = False) -> ScanResult:
+        """Raises GitHubError if the repository cannot be read."""
+        name = self._github.current_name(repository)
+        found = self._github.find_policy(name)
+        own = self._github.private_reporting(name)
+        return self._scan(
+            name,
+            found.discovery,
+            own,
+            is_remote=True,
+            inherited=found.inherited,
+            all_links=all_links,
+        )
+
+    def _scan(
+        self,
+        target: str,
+        discovery: Discovery,
+        own: PvrCheck | None,
+        *,
+        is_remote: bool,
+        inherited: bool,
+        all_links: bool,
+    ) -> ScanResult:
         policy = discovery.policy
         contacts = extract_contacts(policy.text, policy.path) if policy else ()
         chosen = [c for c in contacts if all_links or c.role is Role.REPORTING]
         with ThreadPoolExecutor(self._workers) as pool:
-            checked = list(pool.map(self._collect, chosen[:MAX_CONTACTS]))
+            checked = list(pool.map(lambda c: self._collect(c, own), chosen[:MAX_CONTACTS]))
         unchecked = [ContactFacts(contact) for contact in chosen[MAX_CONTACTS:]]
-        facts = ProjectFacts(discovery, (*checked, *unchecked))
-        return ScanResult(str(root), contacts, facts, judge(facts))
+        repository = own.repository if own else None
+        facts = ProjectFacts(discovery, (*checked, *unchecked), repository, inherited, own)
+        return ScanResult(target, is_remote, contacts, facts, judge(facts))
 
-    def _collect(self, contact: Contact) -> ContactFacts:
-        if contact.problem or contact.kind not in (ContactKind.EMAIL, ContactKind.URL):
+    def _collect(self, contact: Contact, own: PvrCheck | None) -> ContactFacts:
+        if contact.problem or contact.kind is ContactKind.TEMPLATE:
             return ContactFacts(contact)
+        if contact.kind is ContactKind.GITHUB_PVR:
+            is_own = own and contact.value in (OWN_REPOSITORY, own.repository.lower())
+            if is_own or contact.value == OWN_REPOSITORY:
+                return ContactFacts(contact, pvr=own)
+            return ContactFacts(contact, pvr=self._private_reporting(contact.value))
         host = _host(contact)
         registration = self._registration(host)
         if registration and settle(registration.dns) in (None, DnsOutcome.NXDOMAIN):
             return ContactFacts(contact, registration)  # nothing below the domain can work
-        mail = self._mail(host) if contact.kind is ContactKind.EMAIL else None
-        return ContactFacts(contact, registration, mail)
+        if contact.kind is ContactKind.EMAIL:
+            return ContactFacts(contact, registration, mail=self._mail(host))
+        page = check_url(self._http, contact.value, self._sleep)
+        return ContactFacts(contact, registration, url=page)
+
+    def _own_reporting(self, repository: str) -> PvrCheck:
+        """A local scan goes on without GitHub, but says why this check is missing."""
+        try:
+            return self._github.private_reporting(self._github.current_name(repository))
+        except GitHubError as error:
+            return PvrCheck(repository, None, str(error))
+
+    def _private_reporting(self, repository: str) -> PvrCheck | None:
+        """None if it is not even known which repository the name leads to."""
+
+        def look_up() -> PvrCheck | None:
+            try:
+                name = self._github.current_name(repository)
+            except NotFoundError as error:
+                return PvrCheck(repository, None, str(error))
+            except GitHubError:
+                return None
+            return self._github.private_reporting(name)
+
+        return self._reporting.get(repository.lower(), look_up)
 
     def _registration(self, host: str) -> Registration | None:
         domain = registrable_domain(host)

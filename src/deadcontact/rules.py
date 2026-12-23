@@ -204,7 +204,10 @@ def judge(project: ProjectFacts) -> Judgement:
     if policy:
         findings.append(Finding(RULES[policy.rule], policy.observed))
     if pvr_enabled is None:
-        notes.append("Could not tell whether GitHub private vulnerability reporting is enabled.")
+        reason = f" ({project.pvr.detail})" if project.pvr and project.pvr.detail else ""
+        notes.append(
+            f"Could not tell whether GitHub private vulnerability reporting is enabled{reason}."
+        )
         if not channels:
             channels.append(Channel.UNKNOWN)
     elif pvr_enabled:
@@ -432,7 +435,10 @@ def _judge_pvr(contact: Contact, pvr: PvrCheck | None, project: ProjectFacts) ->
             )
             return _Verdict(channel, "DC009", observed)
     if pvr.enabled is None:
-        return _unknown(f"GitHub did not say whether {pvr.repository} accepts private reports.")
+        reason = f" ({pvr.detail})" if pvr.detail else ""
+        return _unknown(
+            f"GitHub did not say whether {pvr.repository} accepts private reports{reason}."
+        )
     if not pvr.enabled:
         observed = f"Private vulnerability reporting is disabled for {pvr.repository}."
         return _Verdict(channel, "DC008", observed)

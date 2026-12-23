@@ -31,6 +31,10 @@ def print_report(console: Console, result: ScanResult, *, verbose: bool, quiet: 
 
     judgement, discovery = result.judgement, result.facts.discovery
     policy = discovery.policy.path if discovery.policy else "no security policy"
+    if result.is_remote:
+        policy = f"{result.target}: {policy}"
+    if result.facts.inherited:
+        policy += " (shared by all repositories of this owner)"
     line((judgement.summary.value, _SUMMARY_STYLES[judgement.summary]), f"  {policy}")
     if verbose:
         for other in discovery.others:

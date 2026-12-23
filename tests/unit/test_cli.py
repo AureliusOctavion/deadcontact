@@ -194,3 +194,67 @@ def test_cache_clear(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert run("cache", "clear").stdout == "Deleted 1 cached lookups.\n"
     assert list(tmp_path.iterdir()) == []
+
+
+# --- GitHub targets -----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("target", ["quillfern/widget", "https://github.com/quillfern/widget"])
+def test_github_target(network: FakeNetwork, target: str) -> None:
+    network.repository("quillfern/widget", {})
+    network.repository("quillfern/.github", {"SECURITY.md": "Mail security@quillfern.dev"})
+
+    result = run("scan", target)
+
+    assert result.exit_code == 1
+    assert result.stdout.startswith(
+        "HIJACKABLE  quillfern/widget: quillfern/.github:SECURITY.md "
+        "(shared by all repositories of this owner)\n"
+    )
+
+
+def test_missing_github_repository(network: FakeNetwork) -> None:
+    result = run("scan", "quillfern/missing")
+
+    assert result.exit_code == 2
+    assert result.stdout == ""
+    assert "cannot read quillfern/missing: GitHub says that this does not exist" in result.stderr
+
+
+def test_a_folder_wins_over_a_repository_of_the_same_name(
+    network: FakeNetwork, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "quillfern" / "widget").mkdir(parents=True)
+    monkeypatch.chdir(tmp_path)
+
+    assert "DC100" in run("scan", "quillfern/widget").stdout
+    assert not network.http_requests
+
+
+@pytest.mark.parametrize(
+    ("variables", "token"),
+    [
+        ({}, None),
+        ({"GITHUB_TOKEN": " "}, None),
+        ({"GH_TOKEN": "b"}, "b"),
+        ({"GITHUB_TOKEN": "a\n", "GH_TOKEN": "b"}, "a"),
+    ],
+)
+def test_token(
+    monkeypatch: pytest.MonkeyPatch, variables: dict[str, str], token: str | None
+) -> None:
+    for name, value in variables.items():
+        monkeypatch.setenv(name, value)
+
+    assert cli._github_token() == token
+
+
+def test_an_impossible_token_is_refused_without_showing_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GITHUB_TOKEN", "secret\r\nX-Header:1")
+
+    result = run("scan", tmp_path)
+
+    assert result.exit_code == 2
+    assert "secret" not in result.output

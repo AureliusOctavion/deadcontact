@@ -71,7 +71,11 @@ def _safe_target(path: Path, root: Path) -> Path | None:
 
 def _read(target: Path, name: str) -> PolicyFile:
     with target.open("rb") as file:
-        data = file.read(MAX_POLICY_BYTES + 1)
+        return read_policy(file.read(MAX_POLICY_BYTES + 1), name)
+
+
+def read_policy(data: bytes, name: str) -> PolicyFile:
+    """Decode a policy file. Pass one byte more than the limit to show that there was more."""
     truncated = len(data) > MAX_POLICY_BYTES
     text = _decode(data[:MAX_POLICY_BYTES])
     if truncated:

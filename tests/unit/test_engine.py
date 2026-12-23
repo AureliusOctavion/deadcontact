@@ -25,10 +25,10 @@ def scan(
     folder: Path,
     text: str = MAIL,
     cache: Cache | None = None,
-    **options: bool,
+    all_links: bool = False,
 ) -> ScanResult:
     (folder / "SECURITY.md").write_text(text, encoding="utf-8")
-    return network.engine(cache).scan_local(folder, **options)
+    return network.engine(cache).scan_local(folder, all_links=all_links)
 
 
 def ids(result: ScanResult) -> list[str]:
@@ -228,3 +228,170 @@ def test_once_shares_failures() -> None:
         with pytest.raises(RuntimeError):
             once.get("a", fail)
     assert len(calls) == 1
+
+
+# --- Reporting pages ----------------------------------------------------------------------------
+
+PAGE = "https://quillfern.dev/report"
+
+
+@pytest.mark.parametrize(
+    ("status", "rule", "summary"),
+    [
+        (200, "", Summary.REACHABLE),
+        (403, "DC200", Summary.UNKNOWN),
+        (404, "DC007", Summary.UNREACHABLE),
+    ],
+)
+def test_reporting_page(
+    network: FakeNetwork, tmp_path: Path, status: int, rule: str, summary: Summary
+) -> None:
+    network.domain("quillfern.dev")
+    network.page(PAGE, status)
+
+    result = scan(network, tmp_path, f"Report at {PAGE}")
+
+    assert ids(result) == ([rule] if rule else [])
+    assert result.judgement.summary is summary
+
+
+def test_page_on_an_unregistered_domain_is_not_requested(
+    network: FakeNetwork, tmp_path: Path
+) -> None:
+    result = scan(network, tmp_path, f"Report at {PAGE}")
+
+    assert ids(result) == ["DC001"]
+    assert PAGE not in network.http_requests
+
+
+def test_port_that_is_not_allowed_is_inconclusive(network: FakeNetwork, tmp_path: Path) -> None:
+    network.domain("quillfern.dev")
+    network.host("quillfern.dev")
+
+    assert ids(scan(network, tmp_path, "Report at https://quillfern.dev:8443/")) == ["DC200"]
+
+
+# --- GitHub -------------------------------------------------------------------------------------
+
+REPO = "quillfern/widget"
+FORM = "Report at https://github.com/{}/security/advisories/new"
+
+
+def github(network: FakeNetwork, policy: str | None, reporting: bool | None = False) -> ScanResult:
+    network.repository(REPO, {"SECURITY.md": policy} if policy else {}, reporting)
+    return network.engine().scan_github(REPO)
+
+
+def test_github_repository(network: FakeNetwork) -> None:
+    network.domain("quillfern.dev")
+    network.host("quillfern.dev")
+
+    result = github(network, MAIL)
+
+    assert result.target == REPO
+    assert ids(result) == []
+    assert result.judgement.notes == (
+        "It is not known when the quillfern.dev contact was added, so its age was not compared "
+        "with the registration date.",
+    )
+
+
+def test_dead_email_but_private_reporting_enabled(network: FakeNetwork) -> None:
+    network.domain("quillfern.dev", "0 .")
+
+    result = github(network, MAIL, reporting=True)
+
+    assert ids(result) == ["DC006"]
+    assert result.judgement.summary is Summary.DEGRADED
+
+
+@pytest.mark.parametrize(
+    ("policy", "reporting", "rule", "summary"),
+    [
+        (FORM.format("Quillfern/Widget"), True, "", Summary.REACHABLE),
+        (FORM.format("Quillfern/Widget"), False, "DC008", Summary.UNREACHABLE),
+        (FORM.format("Quillfern/Widget"), None, "DC200", Summary.UNKNOWN),
+        ("[Report](../../security/advisories/new)", True, "", Summary.REACHABLE),
+        ("Use the Security tab.", True, "", Summary.REACHABLE),
+        ("Use the Security tab.", False, "DC103", Summary.UNREACHABLE),
+        (None, True, "DC100", Summary.REACHABLE),
+        (None, False, "DC100", Summary.UNREACHABLE),
+    ],
+)
+def test_private_reporting(
+    network: FakeNetwork, policy: str | None, reporting: bool | None, rule: str, summary: Summary
+) -> None:
+    result = github(network, policy, reporting)
+
+    assert ids(result) == ([rule] if rule else [])
+    assert result.judgement.summary is summary
+
+
+def test_own_form_needs_no_further_requests(network: FakeNetwork) -> None:
+    network.repository("Quillfern/Widget", {"SECURITY.md": FORM.format("quillfern/widget")}, True)
+
+    result = network.engine().scan_github("Quillfern/Widget")
+
+    assert ids(result) == []
+    assert max(network.http_requests.values()) == 1
+
+
+def test_form_of_another_project(network: FakeNetwork) -> None:
+    network.repository("otherplace/tool", {}, reporting=True)
+
+    assert ids(github(network, FORM.format("otherplace/tool"))) == ["DC009"]
+    assert ids(github(network, FORM.format("otherplace/missing"))) == ["DC009"]
+
+
+def test_old_name_of_the_same_project_is_not_another_project(network: FakeNetwork) -> None:
+    network.repository(REPO, {}, reporting=True)
+    network.github["/repos/oldname/widget"] = httpx.Response(
+        301, headers={"location": f"https://api.github.com/repos/{REPO}"}
+    )
+
+    assert ids(github(network, FORM.format("oldname/widget"), reporting=True)) == []
+
+
+def test_link_to_a_repository_that_could_not_be_read(network: FakeNetwork) -> None:
+    network.github["/repos/otherplace/tool"] = httpx.Response(429)
+
+    assert ids(github(network, FORM.format("otherplace/tool"))) == ["DC200"]
+
+
+def test_inherited_policy_may_link_elsewhere(network: FakeNetwork) -> None:
+    network.repository("otherplace/tool", {}, reporting=True)
+    network.repository("quillfern/.github", {"SECURITY.md": FORM.format("otherplace/tool")})
+
+    result = github(network, None)
+
+    assert result.facts.inherited
+    assert ids(result) == []
+
+
+def test_local_folder_of_a_known_repository(network: FakeNetwork, tmp_path: Path) -> None:
+    network.repository(REPO, {}, reporting=False)
+    (tmp_path / "SECURITY.md").write_text(FORM.format(REPO))
+
+    assert ids(network.engine().scan_local(tmp_path, repository=REPO)) == ["DC008"]
+
+
+def test_local_scan_goes_on_without_github(network: FakeNetwork, tmp_path: Path) -> None:
+    network.github[f"/repos/{REPO}"] = httpx.Response(429)
+    (tmp_path / "SECURITY.md").write_text(MAIL)
+
+    result = network.engine().scan_local(tmp_path, repository=REPO)
+
+    assert ids(result) == ["DC001"]
+    assert any("rate limit" in note for note in result.judgement.notes)
+
+
+def test_the_token_reaches_only_github(network: FakeNetwork) -> None:
+    network.domain("quillfern.dev")
+    network.page(PAGE)
+    network.repository(REPO, {"SECURITY.md": f"Report at {PAGE}"})
+
+    network.engine(token="secret").scan_github(REPO)  # noqa: S106
+
+    assert PAGE in network.http_requests
+    assert network.tokens
+    assert all(url.startswith("https://api.github.com/") for url in network.tokens)

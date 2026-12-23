@@ -1,0 +1,49 @@
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from deadcontact.gitrun import GitError, run_git
+
+
+def make_repository(folder: Path) -> Path:
+    subprocess.run(["git", "init", "-q", str(folder)], check=True)  # noqa: S603, S607
+    return folder
+
+
+def test_reads_the_repository(tmp_path: Path) -> None:
+    assert run_git(make_repository(tmp_path), "rev-parse", "--is-inside-work-tree") == "true\n"
+
+
+def test_failures_are_reported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(GitError, match="CalledProcessError"):
+        run_git(tmp_path / "missing", "status")
+    with pytest.raises(GitError, match="ValueError"):
+        run_git(tmp_path, "log", "a\0b")
+    monkeypatch.setenv("PATH", str(tmp_path))
+    with pytest.raises(GitError):
+        run_git(tmp_path, "status")
+
+
+def test_repository_settings_cannot_run_a_program(tmp_path: Path) -> None:
+    repository = make_repository(tmp_path / "repo")
+    marker = tmp_path / "it-ran"
+    script = tmp_path / "evil.sh"
+    script.write_text(f"#!/bin/sh\ntouch '{marker.as_posix()}'\n")
+    script.chmod(0o755)
+    with (repository / ".git" / "config").open("a") as file:
+        file.write(f'[core]\n\tfsmonitor = "{script.as_posix()}"\n')
+        file.write(f'\tpager = "{script.as_posix()}"\n')
+
+    run_git(repository, "status")
+
+    assert not marker.exists()
+
+
+def test_environment_cannot_redirect_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    here = make_repository(tmp_path / "here")
+    elsewhere = make_repository(tmp_path / "elsewhere")
+    monkeypatch.setenv("GIT_DIR", str(elsewhere / ".git"))
+
+    folder = Path(run_git(here, "rev-parse", "--absolute-git-dir").strip())
+    assert folder.parent.name == "here"

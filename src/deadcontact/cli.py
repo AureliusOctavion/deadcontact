@@ -1,6 +1,7 @@
 """Command-line entry point."""
 
 import ipaddress
+import os
 import sys
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from deadcontact import dnscheck, safehttp
 from deadcontact.cache import Cache, default_directory
 from deadcontact.dnscheck import DEFAULT_RESOLVERS, DnsClient, udp_query
 from deadcontact.engine import Engine
+from deadcontact.github import GitHubClient, GitHubError, local_repository, parse_target
 from deadcontact.models import Severity
 from deadcontact.rdap import RdapClient
 from deadcontact.report.text import print_report
@@ -41,10 +43,24 @@ def _check_resolvers(
     return value
 
 
+class ScanError(click.ClickException):
+    """The scan could not run."""
+
+    exit_code = 2
+
+
+def _github_token() -> str | None:
+    token = (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or "").strip()
+    if not token.isascii() or not token.isprintable() or " " in token:
+        raise ScanError("GITHUB_TOKEN or GH_TOKEN contains characters that a token cannot have.")
+    return token or None
+
+
 def _new_engine(resolvers: tuple[str, ...], timeout: float | None, *, use_cache: bool) -> Engine:
     dns = DnsClient(udp_query(timeout or dnscheck.DEFAULT_TIMEOUT), resolvers)
     http = SafeHttp(dns.addresses, timeout=timeout or safehttp.DEFAULT_TIMEOUT)
-    return Engine(dns, RdapClient(http, Cache(default_directory()) if use_cache else None))
+    rdap = RdapClient(http, Cache(default_directory()) if use_cache else None)
+    return Engine(dns, rdap, http, GitHubClient(http, _github_token()))
 
 
 @main.command()
@@ -87,19 +103,30 @@ def scan(
     verbose: bool,
     quiet: bool,
 ) -> None:
-    """Check the security policy in TARGET, a local folder."""
+    """Check the security policy of TARGET.
+
+    TARGET is a local folder, a GitHub repository as owner/repo, or its URL. Set GITHUB_TOKEN to
+    read private repositories or to scan many repositories.
+    """
     if verbose and quiet:
         raise click.UsageError("--verbose and --quiet cannot be used together")
     root = Path(target)
-    if not root.is_dir():
-        raise click.UsageError(f"{target!r} is not a folder. Only local folders are supported yet.")
+    remote = None if root.is_dir() else parse_target(target)
+    if not root.is_dir() and remote is None:
+        raise click.UsageError(f"{target!r} is not a folder or a GitHub repository.")
     engine = _new_engine(resolvers, timeout, use_cache=not no_cache)
     if not quiet:
         click.echo("Checking contacts...", err=True)
     try:
-        result = engine.scan_local(root, all_links=all_links)
+        if remote:
+            result = engine.scan_github(remote, all_links=all_links)
+        else:
+            repository = local_repository(root, os.environ)
+            result = engine.scan_local(root, repository=repository, all_links=all_links)
+    except GitHubError as error:
+        raise ScanError(f"cannot read {remote}: {error}.") from error
     except OSError as error:
-        raise click.UsageError(f"cannot read {target!r}: {error.strerror}") from error
+        raise ScanError(f"cannot read {target!r}: {error.strerror}.") from error
     print_report(Console(highlight=False), result, verbose=verbose, quiet=quiet)
     threshold = None if fail_on == "never" else Severity[fail_on.upper()]
     sys.exit(exit_code(result.judgement.findings, threshold, strict))

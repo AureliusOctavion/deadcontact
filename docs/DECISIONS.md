@@ -175,6 +175,47 @@ Trusted only from the server that IANA lists. After a redirect to another server
 At most 100 contacts per scan and 10 mail servers per domain are checked. Further contacts are
 reported as DC200, not dropped silently.
 
+## Milestone 4 (2026-12-22)
+
+### Special IPv6 ranges are listed in the code
+Older Python 3.11 releases treat 6to4 tunnel addresses as public, and those can carry an internal
+IPv4 address. The safety check must not depend on the Python version, so the ranges are explicit.
+
+### Which failures count against a page
+DC010 needs a cause that lies with the server: a refused connection, or a certificate that is
+expired, self-signed, revoked, not valid yet or issued for another name. Anything that may depend on
+the network of the person running the tool is DC200. That includes timeouts, unreachable networks
+and an unknown issuer, because browsers can fetch a missing intermediate certificate and company
+proxies replace certificates. **Tradeoff:** some broken pages are only reported as inconclusive.
+
+### `HEAD` and `GET`
+`GET` is also tried after 403, 404 and 410, because some servers answer `HEAD` differently.
+
+### The GitHub token
+The code that builds each request adds the token only if that request goes to
+`https://api.github.com`. This is decided again after every redirect.
+
+### Reading policies from GitHub
+The Git tree API is used, because the contents API lists at most 1,000 files per folder. A symlink
+is followed only if GitHub itself resolves it to a file in the same repository. Any failure to list
+or read a file stops the scan with exit code 2, so it is never read as "no policy".
+
+### Private reporting that cannot be read
+GitHub returns 404 for private repositories and 422 for archived ones. Both mean "cannot tell".
+
+### Links to other repositories
+The current name is looked up first, so a link to an old name of the same project is not DC009. If
+the name cannot be looked up, the result is DC200.
+
+### Local folder or repository
+If the target is an existing folder, the folder is scanned, even if `owner/repo` also exists on
+GitHub.
+
+### Running git on untrusted repositories
+`gitrun.py` is not in the planned layout. It is the only place that starts git. It passes a list of
+arguments, ignores the user's and system's git settings, and disables hooks, pagers, the file
+monitor and all network access.
+
 ## Known limitations to document
 - A recently expired domain that the registrar has parked can still look healthy.
 - Nearly every link in a policy headed "Reporting a vulnerability" counts as a reporting link.

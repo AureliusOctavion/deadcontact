@@ -112,7 +112,7 @@ class RdapClient:
         for attempt in range(ATTEMPTS):
             self._limiter.wait(server)
             try:
-                response = self._http.get(
+                response = self._http.fetch(
                     url,
                     accept="application/rdap+json, application/json",
                     max_bytes=MAX_BYTES,
