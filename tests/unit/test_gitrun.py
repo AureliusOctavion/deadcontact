@@ -1,3 +1,4 @@
+import os
 import subprocess
 from pathlib import Path
 
@@ -56,3 +57,39 @@ def test_environment_cannot_redirect_git(tmp_path: Path, monkeypatch: pytest.Mon
 
     folder = Path(run_git(here, "rev-parse", "--absolute-git-dir").strip())
     assert folder.parent.name == "here"
+
+
+def test_a_git_program_in_the_current_folder_is_never_started(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows looks there first, and so does any system whose PATH contains a relative folder."""
+    repository = make_repository(tmp_path)
+    marker = tmp_path / "it-ran"
+    for name in ("git", "git.exe"):
+        (repository / name).write_text(f"#!/bin/sh\ntouch '{marker.as_posix()}'\n")
+        (repository / name).chmod(0o755)
+    monkeypatch.chdir(repository)
+    monkeypatch.setenv("PATH", os.pathsep.join([".", "", os.environ["PATH"]]))
+
+    assert run_git(repository, "rev-parse", "--is-shallow-repository") == "false\n"
+    assert not marker.exists()
+
+
+def test_git_does_not_receive_the_github_token(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: dict[str, str] = {}
+
+    def fake_run(*_: object, env: dict[str, str], **__: object) -> None:
+        seen.update(env)
+        raise OSError
+
+    repository = make_repository(tmp_path)
+    monkeypatch.setenv("GITHUB_TOKEN", "a-token")
+    monkeypatch.setenv("GH_TOKEN", "a-token")
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    with pytest.raises(GitError):
+        run_git(repository, "status")
+    assert seen
+    assert "a-token" not in seen.values()

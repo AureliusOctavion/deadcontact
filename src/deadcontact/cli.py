@@ -29,7 +29,8 @@ from deadcontact.models import Ignore
 from deadcontact.rdap import RdapClient
 from deadcontact.report import json, sanitize, sarif
 from deadcontact.report.text import print_report
-from deadcontact.rules import apply_ignores, exit_code
+from deadcontact.rules import RULES, apply_ignores, exit_code
+from deadcontact.ruletext import explain
 from deadcontact.safehttp import SafeHttp
 
 
@@ -220,6 +221,15 @@ def _write_report(
         count = len(result.judgement.findings)
         summary = result.judgement.summary.value
         click.echo(f"{summary}, findings: {count}. Report written to {output}.", err=True)
+
+
+@main.command("explain")
+@click.argument("rule", metavar="RULE_ID")
+def explain_command(rule: str) -> None:
+    """Explain a rule, such as DC001."""
+    if rule.upper() not in RULES:
+        raise click.UsageError(f"unknown rule {rule!r}. The rules are {', '.join(RULES)}.")
+    click.echo(explain(RULES[rule.upper()]))
 
 
 @main.command("survey")

@@ -26,7 +26,7 @@ jobs:
       - run: uv run --locked mypy
       - run: uv run --locked pytest --cov
       - run: uv run --locked coverage report --include=*/rules.py --fail-under=100
-  # Runs the Action on this repository, which has no contacts, so it looks up only GitHub settings.
+  # Runs the Action on this repository, whose only contact is a GitHub form, so it asks only GitHub.
   action:
     runs-on: ubuntu-latest
     steps:

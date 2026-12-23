@@ -1,7 +1,6 @@
 # Decisions
 
 Choices made where the specification was silent, or where checking it turned up something new.
-Entries describe intended behaviour; a decision listed here may not be implemented yet.
 
 ## Milestone 0 (2026-12-22)
 
@@ -296,7 +295,29 @@ projects that do not exist.
 ### Progress shows no project names
 Only counts, because terminal output is easily shared or logged.
 
-## Known limitations to document
+## Milestone 8 (2026-12-23)
+
+### git is started by its full path
+Found while reviewing the code against the safety rules. Given only a name, Windows looks for a
+program in the current folder first, so a scanned repository could have brought its own `git.exe`.
+Relative folders in `PATH` are skipped for the same reason. git no longer receives the GitHub token
+either.
+
+### Generated documentation
+`docs/RULES.md` and `deadcontact explain` are made from `ruletext.py`. Tests also compare the README's
+demo and rule table with the real output, and check that `docs/SAFETY.md` names tests that exist.
+
+### Security contact
+GitHub private vulnerability reporting, chosen by the maintainer. It has no domain that can expire.
+It can only be enabled once the repository is public. Until then, a scan of this repository says
+that it cannot tell whether the form works.
+
+### Tests are not in the source package
+They read files such as `action.yml` and the workflows, which the package does not contain.
+
+## Known limitations
+The README lists the main ones. In more detail:
+
 - A recently expired domain that the registrar has parked can still look healthy.
 - Nearly every link in a policy headed "Reporting a vulnerability" counts as a reporting link.
 - Some networks answer all DNS requests themselves, whichever resolver is asked. The two resolvers
