@@ -1,3 +1,4 @@
+import json
 from importlib.metadata import entry_points, version
 from pathlib import Path
 
@@ -258,3 +259,124 @@ def test_an_impossible_token_is_refused_without_showing_it(
 
     assert result.exit_code == 2
     assert "secret" not in result.output
+
+
+# --- Formats, files and settings ----------------------------------------------------------------
+
+
+DEAD = "Mail a@quillfern.dev"
+
+
+@pytest.mark.parametrize(("name", "key"), [("json", "schema_version"), ("sarif", "runs")])
+def test_data_goes_to_stdout_and_progress_to_stderr(
+    network: FakeNetwork, tmp_path: Path, name: str, key: str
+) -> None:
+    result = run("scan", policy(tmp_path, DEAD), "--format", name)
+
+    assert result.exit_code == 1
+    assert key in json.loads(result.stdout)
+    assert result.stderr == "Checking contacts...\n"
+
+
+@pytest.mark.parametrize("name", ["text", "json", "sarif"])
+def test_output_file(network: FakeNetwork, tmp_path: Path, name: str) -> None:
+    file = tmp_path / "report"
+    options = ("--format", name, "--output", file)
+
+    result = run("scan", policy(tmp_path, DEAD), *options)
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert "HIJACKABLE, findings: 1. Report written to" in result.stderr
+    assert "a@quillfern.dev" in file.read_text(encoding="utf-8")
+    assert run("scan", tmp_path, *options, "--quiet").output == ""
+
+
+def test_output_file_that_cannot_be_written(network: FakeNetwork, tmp_path: Path) -> None:
+    result = run("scan", policy(tmp_path, DEAD), "--output", tmp_path / "missing" / "x")
+
+    assert result.exit_code == 2
+    assert "cannot write" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("ignore", "code"),
+    [
+        ("DC001", 0),
+        ("DC001:A@quillfern.dev", 0),
+        ("DC001:b@quillfern.dev", 1),
+        ("DC006", 1),
+    ],
+)
+def test_ignore(network: FakeNetwork, tmp_path: Path, ignore: str, code: int) -> None:
+    result = run("scan", policy(tmp_path, DEAD), "--ignore", ignore)
+
+    assert result.exit_code == code
+    assert result.stdout.startswith("HIJACKABLE")  # ignoring does not make it safe
+    assert ("Ignored: DC001 for a@quillfern.dev" in result.stdout) == (code == 0)
+    assert "No problems detected" not in result.stdout
+
+
+def test_ignore_unknown_rule(network: FakeNetwork, tmp_path: Path) -> None:
+    result = run("scan", policy(tmp_path, DEAD), "--ignore", "DC999")
+
+    assert result.exit_code == 2
+    assert "unknown rule 'DC999'" in result.stderr
+
+
+def test_ignore_for_one_contact_does_not_match_a_finding_without_one(
+    network: FakeNetwork, tmp_path: Path
+) -> None:
+    assert "LOW DC100" in run("scan", tmp_path, "--ignore", "DC100:x").stdout
+    assert "Ignored: DC100\n" in run("scan", tmp_path, "--ignore", "DC100").stdout
+
+
+def test_command_line_wins_over_settings(network: FakeNetwork, tmp_path: Path) -> None:
+    (tmp_path / ".deadcontact.toml").write_text('fail_on = "never"')
+    policy(tmp_path, DEAD)
+
+    assert run("scan", tmp_path).exit_code == 0
+    assert run("scan", tmp_path, "--fail-on", "high").exit_code == 1
+
+
+def test_ignores_from_settings_and_command_line_are_combined(
+    network: FakeNetwork, tmp_path: Path
+) -> None:
+    text = '[[ignore]]\nrule = "DC001"\nvalue = "a@quillfern.dev"\nreason = "Moving soon"'
+    (tmp_path / ".deadcontact.toml").write_text(text)
+    policy(tmp_path, f"{DEAD} or b@quillfern.dev")
+
+    assert run("scan", tmp_path).exit_code == 1
+    result = run("scan", tmp_path, "--ignore", "DC001:b@quillfern.dev")
+    assert result.exit_code == 0
+    assert "Ignored: DC001 for a@quillfern.dev: Moving soon" in result.stdout
+
+
+def test_invalid_settings_stop_the_scan(network: FakeNetwork, tmp_path: Path) -> None:
+    (tmp_path / ".deadcontact.toml").write_text('"\\u202ex" = 1')
+
+    result = run("scan", policy(tmp_path, DEAD))
+
+    assert result.exit_code == 2
+    assert "unknown setting" in result.stderr
+    assert "\u202e" not in result.stderr
+
+
+def test_settings_of_a_github_repository_are_not_used(
+    network: FakeNetwork, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Neither the repository's own settings nor those in the current folder."""
+    settings = 'fail_on = "never"'
+    network.repository("quillfern/widget", {"SECURITY.md": DEAD, ".deadcontact.toml": settings})
+    (tmp_path / ".deadcontact.toml").write_text(settings)
+    monkeypatch.chdir(tmp_path)
+
+    def fail(root: Path) -> None:
+        raise AssertionError("settings were read")
+
+    monkeypatch.setattr(cli, "load_config", fail)
+
+    result = run("scan", "quillfern/widget")
+
+    assert result.exit_code == 1
+    assert result.stdout.startswith("HIJACKABLE")

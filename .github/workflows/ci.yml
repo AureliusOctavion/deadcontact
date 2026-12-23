@@ -26,6 +26,19 @@ jobs:
       - run: uv run --locked mypy
       - run: uv run --locked pytest --cov
       - run: uv run --locked coverage report --include=*/rules.py --fail-under=100
+  # Runs the Action on this repository, which has no contacts, so it looks up only GitHub settings.
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./
+        with:
+          fail-on: never
+          sarif-file: deadcontact.sarif
+      - run: jq -e '.version == "2.1.0" and .runs[0].invocations[0].executionSuccessful' deadcontact.sarif
   # The same check that is run locally, which adds the package build and a secret scan.
   check:
     runs-on: ubuntu-latest

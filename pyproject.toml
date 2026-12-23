@@ -60,6 +60,10 @@ show_missing = true
 strict = true
 files = ["src", "tests"]
 
+[[tool.mypy.overrides]]
+module = "jsonschema.*"
+ignore_missing_imports = true
+
 [tool.ruff]
 line-length = 100
 src = ["src", "tests"]

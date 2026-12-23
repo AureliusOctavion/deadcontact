@@ -1,0 +1,370 @@
+{
+  "schema_version": 1,
+  "tool": {
+    "name": "deadcontact",
+    "version": "1.2.3"
+  },
+  "timestamp": "2026-01-02T03:04:05Z",
+  "target": "quillfern/widget",
+  "repository": "quillfern/widget",
+  "summary": "HIJACKABLE",
+  "policy": {
+    "path": "SECURITY.md",
+    "inherited": false,
+    "truncated": false
+  },
+  "other_policies": [
+    "docs/SECURITY.md"
+  ],
+  "skipped_policies": [],
+  "private_vulnerability_reporting": {
+    "repository": "quillfern/widget",
+    "enabled": false,
+    "detail": ""
+  },
+  "contacts": [
+    {
+      "kind": "email",
+      "raw": "old@quillfern-gone.dev",
+      "value": "old@quillfern-gone.dev",
+      "role": "reporting",
+      "locations": [
+        {
+          "file": "SECURITY.md",
+          "line": 3,
+          "column": 6
+        }
+      ],
+      "problem": null,
+      "checked": true
+    },
+    {
+      "kind": "email",
+      "raw": "slow@quillfern-slow.dev",
+      "value": "slow@quillfern-slow.dev",
+      "role": "reporting",
+      "locations": [
+        {
+          "file": "SECURITY.md",
+          "line": 3,
+          "column": 30
+        }
+      ],
+      "problem": null,
+      "checked": true
+    },
+    {
+      "kind": "email",
+      "raw": "ok@quillfern.dev",
+      "value": "ok@quillfern.dev",
+      "role": "reporting",
+      "locations": [
+        {
+          "file": "SECURITY.md",
+          "line": 3,
+          "column": 57
+        }
+      ],
+      "problem": null,
+      "checked": true
+    },
+    {
+      "kind": "url",
+      "raw": "https://quillfern.dev/report",
+      "value": "https://quillfern.dev/report",
+      "role": "reporting",
+      "locations": [
+        {
+          "file": "SECURITY.md",
+          "line": 5,
+          "column": 11
+        }
+      ],
+      "problem": null,
+      "checked": true
+    },
+    {
+      "kind": "url",
+      "raw": "https://quillfern.dev/form",
+      "value": "https://quillfern.dev/form",
+      "role": "reporting",
+      "locations": [
+        {
+          "file": "SECURITY.md",
+          "line": 5,
+          "column": 43
+        }
+      ],
+      "problem": null,
+      "checked": true
+    }
+  ],
+  "facts": [
+    {
+      "contact": {
+        "kind": "email",
+        "value": "old@quillfern-gone.dev"
+      },
+      "registration": {
+        "domain": "quillfern-gone.dev",
+        "rdap": "not found",
+        "dns": [
+          "nxdomain",
+          "nxdomain"
+        ],
+        "statuses": [],
+        "registered_on": null,
+        "expires_on": null,
+        "from_cache": false
+      },
+      "mail": null,
+      "url": null,
+      "pvr": null,
+      "added_on": null,
+      "added_detail": ""
+    },
+    {
+      "contact": {
+        "kind": "email",
+        "value": "slow@quillfern-slow.dev"
+      },
+      "registration": {
+        "domain": "quillfern-slow.dev",
+        "rdap": "registered",
+        "dns": [
+          "answer"
+        ],
+        "statuses": [],
+        "registered_on": "2015-01-01T00:00:00Z",
+        "expires_on": null,
+        "from_cache": false
+      },
+      "mail": {
+        "host": "quillfern-slow.dev",
+        "mx": [
+          "timeout",
+          "timeout"
+        ],
+        "null_mx": false,
+        "targets": [],
+        "address": []
+      },
+      "url": null,
+      "pvr": null,
+      "added_on": "2021-01-01T00:00:00Z",
+      "added_detail": ""
+    },
+    {
+      "contact": {
+        "kind": "email",
+        "value": "ok@quillfern.dev"
+      },
+      "registration": {
+        "domain": "quillfern.dev",
+        "rdap": "registered",
+        "dns": [
+          "answer"
+        ],
+        "statuses": [],
+        "registered_on": "2025-01-01T00:00:00Z",
+        "expires_on": null,
+        "from_cache": false
+      },
+      "mail": {
+        "host": "quillfern.dev",
+        "mx": [
+          "no data"
+        ],
+        "null_mx": false,
+        "targets": [],
+        "address": [
+          "answer"
+        ]
+      },
+      "url": null,
+      "pvr": null,
+      "added_on": "2021-01-01T00:00:00Z",
+      "added_detail": ""
+    },
+    {
+      "contact": {
+        "kind": "url",
+        "value": "https://quillfern.dev/report"
+      },
+      "registration": {
+        "domain": "quillfern.dev",
+        "rdap": "registered",
+        "dns": [
+          "answer"
+        ],
+        "statuses": [],
+        "registered_on": "2025-01-01T00:00:00Z",
+        "expires_on": null,
+        "from_cache": false
+      },
+      "mail": null,
+      "url": {
+        "outcome": "gone",
+        "detail": "HTTP 404",
+        "confirmed": false
+      },
+      "pvr": null,
+      "added_on": "2021-01-01T00:00:00Z",
+      "added_detail": ""
+    },
+    {
+      "contact": {
+        "kind": "url",
+        "value": "https://quillfern.dev/form"
+      },
+      "registration": {
+        "domain": "quillfern.dev",
+        "rdap": "registered",
+        "dns": [
+          "answer"
+        ],
+        "statuses": [],
+        "registered_on": "2025-01-01T00:00:00Z",
+        "expires_on": null,
+        "from_cache": false
+      },
+      "mail": null,
+      "url": {
+        "outcome": "alive",
+        "detail": "HTTP 200",
+        "confirmed": false
+      },
+      "pvr": null,
+      "added_on": "2021-01-01T00:00:00Z",
+      "added_detail": ""
+    }
+  ],
+  "findings": [
+    {
+      "rule": "DC001",
+      "severity": "critical",
+      "confidence": "high",
+      "title": "The contact's domain appears unregistered",
+      "contact": {
+        "kind": "email",
+        "value": "old@quillfern-gone.dev"
+      },
+      "locations": [
+        {
+          "file": "SECURITY.md",
+          "line": 3,
+          "column": 6
+        }
+      ],
+      "observed": "quillfern-gone.dev: the registration lookup returned 'not found' and DNS returned 'nxdomain'.",
+      "why": "Whoever registers the domain can receive vulnerability reports meant for this project.",
+      "fix": "If the domain was yours and can still be recovered, renew it. Otherwise, replace it with a contact you control, or enable GitHub private vulnerability reporting."
+    },
+    {
+      "rule": "DC004",
+      "severity": "high",
+      "confidence": "medium",
+      "title": "The domain was registered after the contact was added",
+      "contact": {
+        "kind": "email",
+        "value": "ok@quillfern.dev"
+      },
+      "locations": [
+        {
+          "file": "SECURITY.md",
+          "line": 3,
+          "column": 57
+        }
+      ],
+      "observed": "The contact was added on 2021-01-01, but quillfern.dev was registered on 2025-01-01.",
+      "why": "The original owner may have lost the domain, and someone else may control it now. This is a possibility, not proof: the contact may also have been wrong from the start.",
+      "fix": "Confirm that you control the domain. If you do not, replace it with a contact you control, or enable GitHub private vulnerability reporting."
+    },
+    {
+      "rule": "DC004",
+      "severity": "high",
+      "confidence": "medium",
+      "title": "The domain was registered after the contact was added",
+      "contact": {
+        "kind": "url",
+        "value": "https://quillfern.dev/report"
+      },
+      "locations": [
+        {
+          "file": "SECURITY.md",
+          "line": 5,
+          "column": 11
+        }
+      ],
+      "observed": "The contact was added on 2021-01-01, but quillfern.dev was registered on 2025-01-01.",
+      "why": "The original owner may have lost the domain, and someone else may control it now. This is a possibility, not proof: the contact may also have been wrong from the start.",
+      "fix": "Confirm that you control the domain. If you do not, replace it with a contact you control, or enable GitHub private vulnerability reporting."
+    },
+    {
+      "rule": "DC004",
+      "severity": "high",
+      "confidence": "medium",
+      "title": "The domain was registered after the contact was added",
+      "contact": {
+        "kind": "url",
+        "value": "https://quillfern.dev/form"
+      },
+      "locations": [
+        {
+          "file": "SECURITY.md",
+          "line": 5,
+          "column": 43
+        }
+      ],
+      "observed": "The contact was added on 2021-01-01, but quillfern.dev was registered on 2025-01-01.",
+      "why": "The original owner may have lost the domain, and someone else may control it now. This is a possibility, not proof: the contact may also have been wrong from the start.",
+      "fix": "Confirm that you control the domain. If you do not, replace it with a contact you control, or enable GitHub private vulnerability reporting."
+    },
+    {
+      "rule": "DC200",
+      "severity": "info",
+      "confidence": "low",
+      "title": "The check was inconclusive",
+      "contact": {
+        "kind": "email",
+        "value": "slow@quillfern-slow.dev"
+      },
+      "locations": [
+        {
+          "file": "SECURITY.md",
+          "line": 3,
+          "column": 30
+        }
+      ],
+      "observed": "The MX lookup for quillfern-slow.dev returned 'timeout'.",
+      "why": "The contact may be fine or broken. This result does not show which.",
+      "fix": "Run the scan again later, or check the contact by hand."
+    }
+  ],
+  "ignored": [
+    {
+      "rule": "DC007",
+      "severity": "medium",
+      "confidence": "high",
+      "title": "The reporting page is gone",
+      "contact": {
+        "kind": "url",
+        "value": "https://quillfern.dev/report"
+      },
+      "locations": [
+        {
+          "file": "SECURITY.md",
+          "line": 5,
+          "column": 11
+        }
+      ],
+      "observed": "The page returned HTTP 404.",
+      "why": "Researchers who follow the link cannot report anything.",
+      "fix": "Update the link to the current reporting page.",
+      "reason": "Internal page"
+    }
+  ],
+  "notes": [
+    "This tool cannot confirm that a mailbox exists or that anyone reads it."
+  ]
+}

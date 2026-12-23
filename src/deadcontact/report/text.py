@@ -5,7 +5,7 @@ from rich.text import Text
 
 from deadcontact.engine import ScanResult
 from deadcontact.models import Finding, Severity, Summary
-from deadcontact.report import CLEAN, LIMITATION, sanitize
+from deadcontact.report import CLEAN, LIMITATION, describe_ignored, sanitize
 
 _SEVERITY_STYLES = {
     Severity.CRITICAL: "bold red",
@@ -65,7 +65,9 @@ def print_report(console: Console, result: ScanResult, *, verbose: bool, quiet: 
 
     console.print()
     if not judgement.findings:
-        line((CLEAN + ".", "green"))
+        line((CLEAN + ".", "green") if not judgement.ignored else "Nothing else was found.")
+    for item in judgement.ignored:
+        line(describe_ignored(item))
     if not quiet:
         for note in judgement.notes:
             line(f"Note: {note}")

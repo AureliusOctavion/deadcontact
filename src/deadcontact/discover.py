@@ -29,7 +29,7 @@ def find_local_policy(root: Path) -> Discovery:
     for path in _candidates(root):
         name = path.relative_to(root).as_posix()
         try:
-            target = _safe_target(path, root)
+            target = safe_target(path, root)
             if target is None:
                 continue
             if policy is None:
@@ -59,7 +59,7 @@ def _candidates(root: Path) -> list[Path]:
     return found
 
 
-def _safe_target(path: Path, root: Path) -> Path | None:
+def safe_target(path: Path, root: Path) -> Path | None:
     """Resolve symlinks and refuse targets outside the repository. None means a directory."""
     target = path.resolve(strict=True)
     if not target.is_relative_to(root):

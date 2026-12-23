@@ -226,7 +226,21 @@ class Finding:
 
 
 @dataclass(frozen=True, slots=True)
+class Ignore:
+    rule: str
+    value: str = ""  # a contact; empty means every contact
+    reason: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class IgnoredFinding:
+    finding: Finding
+    ignore: Ignore
+
+
+@dataclass(frozen=True, slots=True)
 class Judgement:
-    summary: Summary
+    summary: Summary  # not changed by ignores
     findings: tuple[Finding, ...]  # most severe first
     notes: tuple[str, ...]  # checks that did not apply, which limit what the result means
+    ignored: tuple[IgnoredFinding, ...] = ()

@@ -244,6 +244,34 @@ The first time counts, as specified.
 Only if the registry gave a registration date, since there is nothing to compare otherwise. For
 GitHub, versions are read from the oldest until the contact is found, to save requests.
 
+## Milestone 6 (2026-12-23)
+
+### Ignoring a finding does not change the summary
+An ignored `DC001` no longer causes exit code 1, but the report still says `HIJACKABLE` and lists what
+was ignored and why. **Tradeoff:** a project that accepts a risk keeps seeing it.
+
+### Inconclusive checks are not SARIF results
+Each SARIF result becomes an alert on GitHub. A slow server would open an alert one week and close it
+the next, so `DC200` is a notification inside the file instead. `--strict` still reports it through the
+exit code.
+
+### Settings are strict
+Unknown settings, unknown rules and a missing `reason` stop the scan with exit code 2, because a
+spelling mistake would otherwise silently disable a setting. This includes a `pyproject.toml` that is
+not valid TOML.
+
+### `--ignore` needs no reason
+The specification asks for a reason for "every ignore" under configuration, where it is kept for
+others to read. On the command line there is nowhere to give one.
+
+### The Action installs before it sees the token
+Dependencies are installed in a step without the token. The tool runs from its own environment, and
+uv ignores the scanned repository's uv settings.
+
+### SARIF schema
+`tests/fixtures/sarif/sarif-schema-2.1.0.json` is an unchanged copy of the OASIS schema (errata 01),
+so that tests need no network.
+
 ## Known limitations to document
 - A recently expired domain that the registrar has parked can still look healthy.
 - Nearly every link in a policy headed "Reporting a vulnerability" counts as a reporting link.

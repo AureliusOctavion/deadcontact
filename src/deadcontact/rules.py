@@ -1,6 +1,6 @@
 """Turn facts into findings. Pure functions: no network, files, clock or randomness."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 
 from deadcontact.models import (
@@ -13,6 +13,8 @@ from deadcontact.models import (
     DnsAnswers,
     DnsOutcome,
     Finding,
+    Ignore,
+    IgnoredFinding,
     Judgement,
     MailService,
     Problem,
@@ -215,6 +217,31 @@ def judge(project: ProjectFacts) -> Judgement:
 
     findings.sort(key=_order)
     return Judgement(_summarize(findings, channels), tuple(findings), tuple(dict.fromkeys(notes)))
+
+
+def apply_ignores(judgement: Judgement, ignores: tuple[Ignore, ...]) -> Judgement:
+    """Move ignored findings aside. They stay visible, and the summary does not change."""
+    kept: list[Finding] = []
+    ignored: list[IgnoredFinding] = []
+    for finding in judgement.findings:
+        match = next((ignore for ignore in ignores if _is_ignored(finding, ignore)), None)
+        if match:
+            ignored.append(IgnoredFinding(finding, match))
+        else:
+            kept.append(finding)
+    return replace(judgement, findings=tuple(kept), ignored=tuple(ignored))
+
+
+def _is_ignored(finding: Finding, ignore: Ignore) -> bool:
+    if finding.rule.id != ignore.rule:
+        return False
+    if not ignore.value:
+        return True
+    contact = finding.contact
+    return contact is not None and ignore.value.lower() in (
+        contact.value.lower(),
+        contact.raw.lower(),
+    )
 
 
 def exit_code(findings: tuple[Finding, ...], fail_on: Severity | None, strict: bool) -> int:

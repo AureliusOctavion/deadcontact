@@ -1,0 +1,440 @@
+{
+  "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "deadcontact",
+          "version": "1.2.3",
+          "informationUri": "https://github.com/AureliusOctavion/deadcontact",
+          "rules": [
+            {
+              "id": "DC001",
+              "shortDescription": {
+                "text": "The contact's domain appears unregistered"
+              },
+              "fullDescription": {
+                "text": "Whoever registers the domain can receive vulnerability reports meant for this project."
+              },
+              "help": {
+                "text": "Whoever registers the domain can receive vulnerability reports meant for this project. If the domain was yours and can still be recovered, renew it. Otherwise, replace it with a contact you control, or enable GitHub private vulnerability reporting."
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "tags": [
+                  "security"
+                ],
+                "precision": "high",
+                "security-severity": "9.5"
+              }
+            },
+            {
+              "id": "DC002",
+              "shortDescription": {
+                "text": "A mail server's domain appears unregistered"
+              },
+              "fullDescription": {
+                "text": "Mail for this contact is delivered to servers under that domain. Whoever registers it can receive vulnerability reports meant for this project."
+              },
+              "help": {
+                "text": "Mail for this contact is delivered to servers under that domain. Whoever registers it can receive vulnerability reports meant for this project. Remove the MX record that points to that domain, or correct it."
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "tags": [
+                  "security"
+                ],
+                "precision": "high",
+                "security-severity": "9.5"
+              }
+            },
+            {
+              "id": "DC003",
+              "shortDescription": {
+                "text": "The contact's domain is about to be released"
+              },
+              "fullDescription": {
+                "text": "The registration has lapsed. Once the domain is released, anyone can register it and receive reports meant for this project."
+              },
+              "help": {
+                "text": "The registration has lapsed. Once the domain is released, anyone can register it and receive reports meant for this project. Renew the domain now if it is yours. Otherwise, replace it with a contact you control, or enable GitHub private vulnerability reporting."
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "tags": [
+                  "security"
+                ],
+                "precision": "high",
+                "security-severity": "8.0"
+              }
+            },
+            {
+              "id": "DC004",
+              "shortDescription": {
+                "text": "The domain was registered after the contact was added"
+              },
+              "fullDescription": {
+                "text": "The original owner may have lost the domain, and someone else may control it now. This is a possibility, not proof: the contact may also have been wrong from the start."
+              },
+              "help": {
+                "text": "The original owner may have lost the domain, and someone else may control it now. This is a possibility, not proof: the contact may also have been wrong from the start. Confirm that you control the domain. If you do not, replace it with a contact you control, or enable GitHub private vulnerability reporting."
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "tags": [
+                  "security"
+                ],
+                "precision": "medium",
+                "security-severity": "8.0"
+              }
+            },
+            {
+              "id": "DC005",
+              "shortDescription": {
+                "text": "The contact's domain does not exist in DNS"
+              },
+              "fullDescription": {
+                "text": "Reports sent there are lost. The domain may also be unregistered, but that could not be confirmed."
+              },
+              "help": {
+                "text": "Reports sent there are lost. The domain may also be unregistered, but that could not be confirmed. Check the domain's registration and DNS settings. If it is not yours, replace it with a contact you control, or enable GitHub private vulnerability reporting."
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "tags": [
+                  "security"
+                ],
+                "precision": "medium",
+                "security-severity": "8.0"
+              }
+            },
+            {
+              "id": "DC006",
+              "shortDescription": {
+                "text": "The contact's domain cannot receive mail"
+              },
+              "fullDescription": {
+                "text": "Reports sent to this address are lost."
+              },
+              "help": {
+                "text": "Reports sent to this address are lost. Correct the domain's MX records. If you no longer use it, replace it with a contact you control, or enable GitHub private vulnerability reporting."
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "tags": [
+                  "security"
+                ],
+                "precision": "high",
+                "security-severity": "8.0"
+              }
+            },
+            {
+              "id": "DC007",
+              "shortDescription": {
+                "text": "The reporting page is gone"
+              },
+              "fullDescription": {
+                "text": "Researchers who follow the link cannot report anything."
+              },
+              "help": {
+                "text": "Researchers who follow the link cannot report anything. Update the link to the current reporting page."
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "tags": [
+                  "security"
+                ],
+                "precision": "high",
+                "security-severity": "5.5"
+              }
+            },
+            {
+              "id": "DC008",
+              "shortDescription": {
+                "text": "GitHub private vulnerability reporting is disabled"
+              },
+              "fullDescription": {
+                "text": "The policy sends researchers to a form that they cannot open."
+              },
+              "help": {
+                "text": "The policy sends researchers to a form that they cannot open. Enable private vulnerability reporting in the repository's security settings, or remove the link."
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "tags": [
+                  "security"
+                ],
+                "precision": "high",
+                "security-severity": "5.5"
+              }
+            },
+            {
+              "id": "DC009",
+              "shortDescription": {
+                "text": "The policy links to another project's reporting form"
+              },
+              "fullDescription": {
+                "text": "Reports would reach that project's maintainers. This often means that the policy was copied from a template."
+              },
+              "help": {
+                "text": "Reports would reach that project's maintainers. This often means that the policy was copied from a template. Point the link at this repository, or say in the policy why reports go elsewhere."
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "tags": [
+                  "security"
+                ],
+                "precision": "medium",
+                "security-severity": "5.5"
+              }
+            },
+            {
+              "id": "DC010",
+              "shortDescription": {
+                "text": "The reporting page cannot be reached"
+              },
+              "fullDescription": {
+                "text": "Researchers who follow the link see an error."
+              },
+              "help": {
+                "text": "Researchers who follow the link see an error. Fix the server or its certificate, or update the link."
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "tags": [
+                  "security"
+                ],
+                "precision": "medium",
+                "security-severity": "5.5"
+              }
+            },
+            {
+              "id": "DC100",
+              "shortDescription": {
+                "text": "No security policy was found"
+              },
+              "fullDescription": {
+                "text": "Researchers have no instructions for reporting a vulnerability privately."
+              },
+              "help": {
+                "text": "Researchers have no instructions for reporting a vulnerability privately. Add a SECURITY.md that names a private reporting channel."
+              },
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "properties": {
+                "tags": [
+                  "security"
+                ],
+                "precision": "high",
+                "security-severity": "2.0"
+              }
+            },
+            {
+              "id": "DC101",
+              "shortDescription": {
+                "text": "The contact is a placeholder"
+              },
+              "fullDescription": {
+                "text": "The policy was never filled in, so there is nowhere to send a report."
+              },
+              "help": {
+                "text": "The policy was never filled in, so there is nowhere to send a report. Replace the placeholder with a real contact."
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "tags": [
+                  "security"
+                ],
+                "precision": "high",
+                "security-severity": "5.5"
+              }
+            },
+            {
+              "id": "DC102",
+              "shortDescription": {
+                "text": "The contact is malformed"
+              },
+              "fullDescription": {
+                "text": "It cannot be used as written, so reports may never be sent."
+              },
+              "help": {
+                "text": "It cannot be used as written, so reports may never be sent. Correct the address or link."
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "tags": [
+                  "security"
+                ],
+                "precision": "medium",
+                "security-severity": "5.5"
+              }
+            },
+            {
+              "id": "DC103",
+              "shortDescription": {
+                "text": "The policy has no usable reporting contact"
+              },
+              "fullDescription": {
+                "text": "Researchers can read the policy but cannot tell where to send a report."
+              },
+              "help": {
+                "text": "Researchers can read the policy but cannot tell where to send a report. Add an email address or a link to a private reporting form."
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "properties": {
+                "tags": [
+                  "security"
+                ],
+                "precision": "medium",
+                "security-severity": "5.5"
+              }
+            }
+          ]
+        }
+      },
+      "columnKind": "unicodeCodePoints",
+      "invocations": [
+        {
+          "executionSuccessful": true,
+          "toolExecutionNotifications": [
+            {
+              "level": "note",
+              "message": {
+                "text": "The check was inconclusive: slow@quillfern-slow.dev. The MX lookup for quillfern-slow.dev returned 'timeout'."
+              }
+            },
+            {
+              "level": "note",
+              "message": {
+                "text": "Ignored: DC007 for https://quillfern.dev/report: Internal page"
+              }
+            },
+            {
+              "level": "note",
+              "message": {
+                "text": "This tool cannot confirm that a mailbox exists or that anyone reads it."
+              }
+            }
+          ]
+        }
+      ],
+      "properties": {
+        "summary": "HIJACKABLE"
+      },
+      "results": [
+        {
+          "ruleId": "DC001",
+          "ruleIndex": 0,
+          "level": "error",
+          "message": {
+            "text": "old@quillfern-gone.dev: The contact's domain appears unregistered. quillfern-gone.dev: the registration lookup returned 'not found' and DNS returned 'nxdomain'. Whoever registers the domain can receive vulnerability reports meant for this project. If the domain was yours and can still be recovered, renew it. Otherwise, replace it with a contact you control, or enable GitHub private vulnerability reporting."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "SECURITY.md"
+                },
+                "region": {
+                  "startLine": 3,
+                  "startColumn": 6
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "DC004",
+          "ruleIndex": 3,
+          "level": "error",
+          "message": {
+            "text": "ok@quillfern.dev: The domain was registered after the contact was added. The contact was added on 2021-01-01, but quillfern.dev was registered on 2025-01-01. The original owner may have lost the domain, and someone else may control it now. This is a possibility, not proof: the contact may also have been wrong from the start. Confirm that you control the domain. If you do not, replace it with a contact you control, or enable GitHub private vulnerability reporting."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "SECURITY.md"
+                },
+                "region": {
+                  "startLine": 3,
+                  "startColumn": 57
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "DC004",
+          "ruleIndex": 3,
+          "level": "error",
+          "message": {
+            "text": "https://quillfern.dev/report: The domain was registered after the contact was added. The contact was added on 2021-01-01, but quillfern.dev was registered on 2025-01-01. The original owner may have lost the domain, and someone else may control it now. This is a possibility, not proof: the contact may also have been wrong from the start. Confirm that you control the domain. If you do not, replace it with a contact you control, or enable GitHub private vulnerability reporting."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "SECURITY.md"
+                },
+                "region": {
+                  "startLine": 5,
+                  "startColumn": 11
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "DC004",
+          "ruleIndex": 3,
+          "level": "error",
+          "message": {
+            "text": "https://quillfern.dev/form: The domain was registered after the contact was added. The contact was added on 2021-01-01, but quillfern.dev was registered on 2025-01-01. The original owner may have lost the domain, and someone else may control it now. This is a possibility, not proof: the contact may also have been wrong from the start. Confirm that you control the domain. If you do not, replace it with a contact you control, or enable GitHub private vulnerability reporting."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "SECURITY.md"
+                },
+                "region": {
+                  "startLine": 5,
+                  "startColumn": 43
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

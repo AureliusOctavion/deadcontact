@@ -1,0 +1,45 @@
+HIJACKABLE  quillfern/widget: SECURITY.md
+  Not used: docs/SECURITY.md
+  Contact: old@quillfern-gone.dev (email, reporting, checked)
+  Contact: slow@quillfern-slow.dev (email, reporting, checked)
+  Contact: ok@quillfern.dev (email, reporting, checked)
+  Contact: https://quillfern.dev/report (url, reporting, checked)
+  Contact: https://quillfern.dev/form (url, reporting, checked)
+
+CRITICAL DC001 The contact's domain appears unregistered
+  Contact:    old@quillfern-gone.dev (SECURITY.md:3:6)
+  Observed:   quillfern-gone.dev: the registration lookup returned 'not found' and DNS returned 'nxdomain'.
+  Why:        Whoever registers the domain can receive vulnerability reports meant for this project.
+  Fix:        If the domain was yours and can still be recovered, renew it. Otherwise, replace it with a contact you control, or enable GitHub private vulnerability reporting.
+  Confidence: high
+
+HIGH DC004 The domain was registered after the contact was added
+  Contact:    ok@quillfern.dev (SECURITY.md:3:57)
+  Observed:   The contact was added on 2021-01-01, but quillfern.dev was registered on 2025-01-01.
+  Why:        The original owner may have lost the domain, and someone else may control it now. This is a possibility, not proof: the contact may also have been wrong from the start.
+  Fix:        Confirm that you control the domain. If you do not, replace it with a contact you control, or enable GitHub private vulnerability reporting.
+  Confidence: medium
+
+HIGH DC004 The domain was registered after the contact was added
+  Contact:    https://quillfern.dev/report (SECURITY.md:5:11)
+  Observed:   The contact was added on 2021-01-01, but quillfern.dev was registered on 2025-01-01.
+  Why:        The original owner may have lost the domain, and someone else may control it now. This is a possibility, not proof: the contact may also have been wrong from the start.
+  Fix:        Confirm that you control the domain. If you do not, replace it with a contact you control, or enable GitHub private vulnerability reporting.
+  Confidence: medium
+
+HIGH DC004 The domain was registered after the contact was added
+  Contact:    https://quillfern.dev/form (SECURITY.md:5:43)
+  Observed:   The contact was added on 2021-01-01, but quillfern.dev was registered on 2025-01-01.
+  Why:        The original owner may have lost the domain, and someone else may control it now. This is a possibility, not proof: the contact may also have been wrong from the start.
+  Fix:        Confirm that you control the domain. If you do not, replace it with a contact you control, or enable GitHub private vulnerability reporting.
+  Confidence: medium
+
+INFO DC200 The check was inconclusive
+  Contact:    slow@quillfern-slow.dev (SECURITY.md:3:30)
+  Observed:   The MX lookup for quillfern-slow.dev returned 'timeout'.
+  Why:        The contact may be fine or broken. This result does not show which.
+  Fix:        Run the scan again later, or check the contact by hand.
+  Confidence: low
+
+Ignored: DC007 for https://quillfern.dev/report: Internal page
+This tool cannot confirm that a mailbox exists or that anyone reads it.

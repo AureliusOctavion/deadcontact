@@ -1,0 +1,47 @@
+name: deadcontact
+description: Check whether this project's security contact is dead or could be taken over
+inputs:
+  fail-on:
+    description: "Fail if a finding is at least this severe: critical, high, medium, low or never. Empty: use the project's settings, or high."
+    default: ""
+  strict:
+    description: "Set to true to also fail if a check was inconclusive."
+    default: "false"
+  sarif-file:
+    description: "Write a SARIF report to this file instead of a text report to the log."
+    default: ""
+  token:
+    description: "Token for reading this repository's private vulnerability reporting setting."
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: "0.14.0"
+        enable-cache: false
+    # Installed in a step of its own, so that no installed package sees the token while it is built
+    - shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        UV_NO_CONFIG: "1" # do not read uv settings from the scanned repository
+        UV_PYTHON: "3.15"
+        UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/deadcontact-venv
+      run: uv sync --project "$ACTION_PATH" --locked --no-dev
+    - shell: bash
+      # Inputs are passed as variables, never as part of the script, so they cannot add commands.
+      env:
+        FAIL_ON: ${{ inputs.fail-on }}
+        STRICT: ${{ inputs.strict }}
+        SARIF_FILE: ${{ inputs.sarif-file }}
+        GITHUB_TOKEN: ${{ inputs.token }}
+        ACTION_PATH: ${{ github.action_path }}
+        UV_NO_CONFIG: "1"
+        UV_PYTHON: "3.15"
+        UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/deadcontact-venv
+      run: |
+        arguments=(scan .)
+        if [ -n "$FAIL_ON" ]; then arguments+=("--fail-on=$FAIL_ON"); fi
+        if [ "$STRICT" = "true" ]; then arguments+=(--strict); fi
+        if [ -n "$SARIF_FILE" ]; then arguments+=(--format=sarif "--output=$SARIF_FILE"); fi
+        uv run --project "$ACTION_PATH" --no-sync deadcontact "${arguments[@]}"
