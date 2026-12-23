@@ -93,6 +93,47 @@ with non-ASCII letters before the `@` are not supported.
 A symlink to a file inside the repository is followed. One that leaves it, or points into `.git`
 (which can hold credentials), is refused and recorded, and the next candidate is used.
 
+## Milestone 2 (2026-12-22)
+
+### Combining the resolvers' answers
+"Does not exist" counts only if at least two resolvers were asked and all said so. A mix of "does
+not exist" and anything else is a disagreement, so the result is DC200.
+
+### DC001 and cached facts
+If the only missing condition is that a fact came from the cache, the result is DC005. The engine
+must repeat the lookups first, so users should not see this.
+
+### Registration lookup failed, but the domain resolves
+The specification has no row for this. The mail or URL checks continue and decide whether the
+contact works. DC200 is reported for the unfinished registration check, unless a more serious
+finding applies. A TLD without an RDAP service only adds a note, as decided in Milestone 0.
+
+### DC003 and whether the contact works
+A domain about to be released is reported as DC003 even if its mail still works. The project summary
+follows the mail or URL check: DEGRADED if it still works, UNREACHABLE if it does not.
+
+### DC009 replaces DC008
+For a link to another owner's repository only DC009 is reported. Its text says whether private
+reporting is enabled there.
+
+### When DC103 applies
+- Not when the project's own private reporting is confirmed to be on, because a policy may just say
+  "use the Security tab".
+- Not alongside DC101 or DC102: a placeholder or malformed contact is reported once.
+- If the file was cut at 1 MiB, the result is DC200, because the contact may be in the unread part.
+
+### Policy that exists but was refused
+DC200 with the reason, not DC100, because "no policy found" would be wrong.
+
+### Unknown private reporting status
+It adds a note. It changes the summary (to UNKNOWN) only if the policy has no reporting contact at
+all. **Tradeoff:** a project whose only email is dead is UNREACHABLE even if its private reporting
+status could not be read; the note says so.
+
+### Slow or refused pages
+A timeout, or a page that a safety check refuses to open, is DC200. Only certificate errors, failed
+connections and missing hosts, seen twice, are DC010.
+
 ## Known limitations to document
 - A recently expired domain that the registrar has parked can still look healthy.
 - Nearly every link in a policy headed "Reporting a vulnerability" counts as a reporting link.

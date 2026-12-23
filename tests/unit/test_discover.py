@@ -1,4 +1,5 @@
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -116,9 +117,10 @@ def test_broken_and_looping_symlinks(repo: Path) -> None:
     assert [s.path for s in found.skipped] == ["SECURITY.md", "SECURITY.txt"]
 
 
-@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs named pipes")
+@pytest.mark.skipif(sys.platform == "win32", reason="needs named pipes")
 def test_named_pipe_is_refused_without_blocking(repo: Path) -> None:
-    os.mkfifo(repo / "SECURITY.md")
+    if sys.platform != "win32":  # mypy only understands the check in this form
+        os.mkfifo(repo / "SECURITY.md")
 
     assert find_local_policy(repo).skipped[0].reason == "not a regular file"
 

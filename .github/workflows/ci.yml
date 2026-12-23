@@ -25,6 +25,7 @@ jobs:
       - run: uv run --locked ruff check .
       - run: uv run --locked mypy
       - run: uv run --locked pytest --cov
+      - run: uv run --locked coverage report --include=*/rules.py --fail-under=100
   # The same check that is run locally, which adds the package build and a secret scan.
   check:
     runs-on: ubuntu-latest

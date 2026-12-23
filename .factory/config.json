@@ -4,8 +4,8 @@
   "commands": {
     "format": "uv run --locked ruff format --check .",
     "lint": "uv run --locked ruff check .",
-    "types": "uv run --locked mypy",
-    "unit": "uv run --locked pytest -q --cov",
+    "types": "uv run --locked mypy && uv run --locked mypy --platform win32",
+    "unit": "uv run --locked pytest -q --cov && uv run --locked coverage report --include=*/rules.py --fail-under=100",
     "build": "uv build",
     "run": "uv run --locked deadcontact"
   },
