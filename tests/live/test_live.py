@@ -5,7 +5,9 @@ import os
 import pytest
 
 from deadcontact.dnscheck import DnsClient, udp_query
+from deadcontact.extract import extract_contacts
 from deadcontact.github import GitHubClient
+from deadcontact.history import GitHubHistory
 from deadcontact.models import DnsOutcome, RdapOutcome, UrlOutcome, settle
 from deadcontact.rdap import RdapClient
 from deadcontact.safehttp import CertificateError, HttpError, SafeHttp
@@ -77,3 +79,6 @@ def test_github(dns: DnsClient) -> None:
     policy = github.find_policy("ossf/scorecard").discovery.policy
     assert policy is not None
     assert "Scorecard" in policy.text
+    contacts = [c for c in extract_contacts(policy.text, policy.path) if c.kind == "email"]
+    added = GitHubHistory(github, "ossf/scorecard", policy.path).added(contacts[0])
+    assert added.date is not None, added.reason

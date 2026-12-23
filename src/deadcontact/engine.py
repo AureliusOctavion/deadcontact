@@ -1,18 +1,17 @@
 """Run the pipeline: find the policy, extract contacts, collect facts, judge them."""
 
-import threading
 import time
 from collections.abc import Callable
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Generic, TypeVar
 
 from deadcontact.discover import find_local_policy
 from deadcontact.dnscheck import DnsClient
 from deadcontact.domains import InvalidDomainError, normalize_domain, registrable_domain
 from deadcontact.extract import extract_contacts
 from deadcontact.github import GitHubClient, GitHubError, NotFoundError
+from deadcontact.history import Added, GitHubHistory, History, LocalHistory
 from deadcontact.models import (
     OWN_REPOSITORY,
     Contact,
@@ -29,12 +28,11 @@ from deadcontact.models import (
     Role,
     settle,
 )
+from deadcontact.once import Once
 from deadcontact.rdap import RdapClient
 from deadcontact.rules import judge
 from deadcontact.safehttp import SafeHttp
 from deadcontact.urlcheck import check_url
-
-T = TypeVar("T")
 
 WORKERS = 8
 MAX_CONTACTS = 100  # a hostile policy must not turn the scan into a flood of lookups
@@ -67,8 +65,8 @@ class Engine:
         self._github = github
         self._workers = workers
         self._sleep = sleep
-        self._registrations: _Once[Registration] = _Once()
-        self._reporting: _Once[PvrCheck | None] = _Once()
+        self._registrations: Once[Registration] = Once()
+        self._reporting: Once[PvrCheck | None] = Once()
 
     def scan_local(
         self, root: Path, *, repository: str | None = None, all_links: bool = False
@@ -76,8 +74,15 @@ class Engine:
         """Scan a folder. ``repository`` is the GitHub repository it belongs to, if known."""
         discovery = find_local_policy(root)
         own = self._own_reporting(repository) if repository else None
+        history = LocalHistory(root, discovery.policy.path) if discovery.policy else None
         return self._scan(
-            str(root), discovery, own, is_remote=False, inherited=False, all_links=all_links
+            str(root),
+            discovery,
+            own,
+            history,
+            is_remote=False,
+            inherited=False,
+            all_links=all_links,
         )
 
     def scan_github(self, repository: str, *, all_links: bool = False) -> ScanResult:
@@ -89,6 +94,7 @@ class Engine:
             name,
             found.discovery,
             own,
+            GitHubHistory(self._github, found.repository, found.path),
             is_remote=True,
             inherited=found.inherited,
             all_links=all_links,
@@ -99,6 +105,7 @@ class Engine:
         target: str,
         discovery: Discovery,
         own: PvrCheck | None,
+        history: History | None,
         *,
         is_remote: bool,
         inherited: bool,
@@ -108,13 +115,17 @@ class Engine:
         contacts = extract_contacts(policy.text, policy.path) if policy else ()
         chosen = [c for c in contacts if all_links or c.role is Role.REPORTING]
         with ThreadPoolExecutor(self._workers) as pool:
-            checked = list(pool.map(lambda c: self._collect(c, own), chosen[:MAX_CONTACTS]))
+            checked = list(
+                pool.map(lambda c: self._collect(c, own, history), chosen[:MAX_CONTACTS])
+            )
         unchecked = [ContactFacts(contact) for contact in chosen[MAX_CONTACTS:]]
         repository = own.repository if own else None
         facts = ProjectFacts(discovery, (*checked, *unchecked), repository, inherited, own)
         return ScanResult(target, is_remote, contacts, facts, judge(facts))
 
-    def _collect(self, contact: Contact, own: PvrCheck | None) -> ContactFacts:
+    def _collect(
+        self, contact: Contact, own: PvrCheck | None, history: History | None
+    ) -> ContactFacts:
         if contact.problem or contact.kind is ContactKind.TEMPLATE:
             return ContactFacts(contact)
         if contact.kind is ContactKind.GITHUB_PVR:
@@ -124,12 +135,24 @@ class Engine:
             return ContactFacts(contact, pvr=self._private_reporting(contact.value))
         host = _host(contact)
         registration = self._registration(host)
+        added = Added(None)
+        if history and registration and registration.registered_on:
+            added = history.added(contact)
+        mail = page = None
         if registration and settle(registration.dns) in (None, DnsOutcome.NXDOMAIN):
-            return ContactFacts(contact, registration)  # nothing below the domain can work
-        if contact.kind is ContactKind.EMAIL:
-            return ContactFacts(contact, registration, mail=self._mail(host))
-        page = check_url(self._http, contact.value, self._sleep)
-        return ContactFacts(contact, registration, url=page)
+            pass  # nothing below the domain can work
+        elif contact.kind is ContactKind.EMAIL:
+            mail = self._mail(host)
+        else:
+            page = check_url(self._http, contact.value, self._sleep)
+        return ContactFacts(
+            contact,
+            registration,
+            mail,
+            page,
+            added_on=added.date,
+            added_detail=added.reason,
+        )
 
     def _own_reporting(self, repository: str) -> PvrCheck:
         """A local scan goes on without GitHub, but says why this check is missing."""
@@ -206,24 +229,3 @@ def _exchanges(records: tuple[str, ...]) -> list[str]:
     parsed = [record.split() for record in records]
     ordered = sorted((int(p[0]), p[1].lower().removesuffix(".")) for p in parsed if len(p) == 2)
     return list(dict.fromkeys(host for _, host in ordered))
-
-
-class _Once(Generic[T]):
-    """Compute each value once, even if several threads ask for it at the same time."""
-
-    def __init__(self) -> None:
-        self._lock = threading.Lock()
-        self._values: dict[str, Future[T]] = {}
-
-    def get(self, key: str, compute: Callable[[], T]) -> T:
-        with self._lock:
-            future = self._values.get(key)
-            mine = future is None
-            if future is None:
-                future = self._values[key] = Future()
-        if mine:
-            try:
-                future.set_result(compute())
-            except BaseException as error:
-                future.set_exception(error)
-        return future.result()

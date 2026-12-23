@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from deadcontact.cache import Cache
-from deadcontact.engine import MAX_CONTACTS, ScanResult, _Once
+from deadcontact.engine import MAX_CONTACTS, ScanResult
 from deadcontact.models import DnsOutcome, Severity, Summary
 from deadcontact.rules import exit_code
 from fakes import RDAP_HOST, FakeNetwork
@@ -216,20 +216,6 @@ def test_order_does_not_depend_on_timing(network: FakeNetwork, tmp_path: Path) -
     assert results[0] == results[1] == results[2]
 
 
-def test_once_shares_failures() -> None:
-    once: _Once[int] = _Once()
-    calls: list[int] = []
-
-    def fail() -> int:
-        calls.append(1)
-        raise RuntimeError
-
-    for _ in range(2):
-        with pytest.raises(RuntimeError):
-            once.get("a", fail)
-    assert len(calls) == 1
-
-
 # --- Reporting pages ----------------------------------------------------------------------------
 
 PAGE = "https://quillfern.dev/report"
@@ -291,8 +277,8 @@ def test_github_repository(network: FakeNetwork) -> None:
     assert result.target == REPO
     assert ids(result) == []
     assert result.judgement.notes == (
-        "It is not known when the quillfern.dev contact was added, so its age was not compared "
-        "with the registration date.",
+        "It is not known when the quillfern.dev contact was added (GitHub says that this does not "
+        "exist or is private), so its age was not compared with the registration date.",
     )
 
 
@@ -395,3 +381,63 @@ def test_the_token_reaches_only_github(network: FakeNetwork) -> None:
     assert PAGE in network.http_requests
     assert network.tokens
     assert all(url.startswith("https://api.github.com/") for url in network.tokens)
+
+
+# --- When the contact was added -----------------------------------------------------------------
+
+
+def with_history(network: FakeNetwork, name: str, added: str, registered: str) -> None:
+    network.domain("quillfern.dev", registered=registered)
+    network.host("quillfern.dev")
+    network.repository(name, {"SECURITY.md": MAIL})
+    commit = {"author": {"date": added}, "committer": {"date": added}}
+    answer = httpx.Response(200, json=[{"sha": "c1", "commit": commit}])
+    network.github[f"/repos/{name}/commits?path=SECURITY.md&per_page=21"] = answer
+    network.github[f"/repos/{name}/contents/SECURITY.md?ref=c1"] = httpx.Response(200, text=MAIL)
+
+
+@pytest.mark.parametrize(
+    ("registered", "rules"),
+    [("2025-01-01T00:00:00Z", ["DC004"]), ("2010-01-01T00:00:00Z", [])],
+)
+def test_registered_after_the_contact_was_added(
+    network: FakeNetwork, registered: str, rules: list[str]
+) -> None:
+    with_history(network, REPO, "2021-01-01T00:00:00Z", registered)
+
+    result = network.engine().scan_github(REPO)
+
+    assert ids(result) == rules
+    assert result.judgement.notes == ()
+    assert codes(result) == ((1, 1) if rules else (0, 0))
+
+
+def test_history_of_an_inherited_policy(network: FakeNetwork) -> None:
+    with_history(network, "quillfern/.github", "2021-01-01T00:00:00Z", "2025-01-01T00:00:00Z")
+    network.repository(REPO, {})
+
+    assert ids(network.engine().scan_github(REPO)) == ["DC004"]
+
+
+def test_history_is_not_read_without_a_registration_date(network: FakeNetwork) -> None:
+    network.repository(REPO, {"SECURITY.md": MAIL})
+
+    assert ids(network.engine().scan_github(REPO)) == ["DC001"]
+    assert not any("/commits" in url for url in network.http_requests)
+
+
+def test_domain_that_vanished_can_also_be_dc004(network: FakeNetwork) -> None:
+    with_history(network, REPO, "2021-01-01T00:00:00Z", "2025-01-01T00:00:00Z")
+    for key in [key for key in network.dns if key[0] == "quillfern.dev"]:
+        del network.dns[key]
+
+    assert ids(network.engine().scan_github(REPO)) == ["DC004", "DC005"]
+
+
+def test_local_folder_without_history(network: FakeNetwork, tmp_path: Path) -> None:
+    network.domain("quillfern.dev")
+    network.host("quillfern.dev")
+
+    notes = scan(network, tmp_path).judgement.notes
+
+    assert "(the folder is not the top of a git repository)" in notes[0]

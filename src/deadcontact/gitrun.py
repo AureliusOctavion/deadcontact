@@ -11,6 +11,7 @@ _SAFE_OPTIONS = (
     *("-c", f"core.hooksPath={os.devnull}"),
     *("-c", "protocol.allow=never"),
     *("-c", "log.showSignature=false"),
+    *("-c", "core.quotePath=false"),
 )
 
 
@@ -19,12 +20,17 @@ class GitError(Exception):
 
 
 def run_git(root: Path, *arguments: str) -> str:
+    return run_git_bytes(root, *arguments).decode("utf-8", errors="replace")
+
+
+def run_git_bytes(root: Path, *arguments: str) -> bytes:
     # Variables such as GIT_DIR or GIT_EXTERNAL_DIFF could point git elsewhere.
     environment = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
     environment |= {
         "GIT_CONFIG_NOSYSTEM": "1",
         "GIT_CONFIG_GLOBAL": os.devnull,
         "GIT_NO_LAZY_FETCH": "1",
+        "GIT_NO_REPLACE_OBJECTS": "1",  # these can present a different history
         "GIT_OPTIONAL_LOCKS": "0",
         "GIT_TERMINAL_PROMPT": "0",
     }
@@ -39,4 +45,4 @@ def run_git(root: Path, *arguments: str) -> str:
         )
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         raise GitError(type(error).__name__) from error
-    return done.stdout.decode("utf-8", errors="replace")
+    return done.stdout

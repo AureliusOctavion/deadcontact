@@ -165,6 +165,7 @@ class ContactFacts:
     url: UrlCheck | None = None
     pvr: PvrCheck | None = None
     added_on: datetime | None = None
+    added_detail: str = ""  # why added_on is unknown
 
 
 @dataclass(frozen=True, slots=True)

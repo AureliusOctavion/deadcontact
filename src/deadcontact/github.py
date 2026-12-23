@@ -5,6 +5,7 @@ import json
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
 
@@ -22,6 +23,7 @@ API = f"https://{GITHUB_API_HOST}"
 MAX_JSON_BYTES = 10 * 1024 * 1024  # a folder can list many thousands of files
 JSON_TYPE = "application/vnd.github+json"
 RAW_TYPE = "application/vnd.github.raw+json"
+UNEXPECTED = "GitHub sent an unexpected answer"
 
 _NAME = r"([A-Za-z0-9][A-Za-z0-9_-]{0,38})/([A-Za-z0-9._-]{1,100}?)"
 _SHORT = re.compile(_NAME)
@@ -45,6 +47,8 @@ class NotFoundError(GitHubError):
 class RemotePolicy:
     discovery: Discovery
     inherited: bool
+    repository: str  # where the policy file is
+    path: str = ""  # the policy file inside that repository
 
 
 def parse_target(text: str) -> str | None:
@@ -81,7 +85,7 @@ class GitHubClient:
         document = self._json(f"/repos/{repository}")
         name = document.get("full_name")
         if not isinstance(name, str) or parse_target(name) is None:
-            raise GitHubError("GitHub sent an unexpected answer")
+            raise GitHubError(UNEXPECTED)
         return name
 
     def private_reporting(self, repository: str) -> PvrCheck:
@@ -92,25 +96,63 @@ class GitHubClient:
             return PvrCheck(repository, None, str(error))
         enabled = document.get("enabled")
         if not isinstance(enabled, bool):
-            return PvrCheck(repository, None, "GitHub sent an unexpected answer")
+            return PvrCheck(repository, None, UNEXPECTED)
         return PvrCheck(repository, enabled)
 
     def find_policy(self, repository: str) -> RemotePolicy:
         """Look in the repository, then in the owner's account-wide .github repository."""
-        own = self._discover(repository, "")
+        own, own_path = self._discover(repository, "")
         owner, _, name = repository.partition("/")
         if own.policy or own.skipped or name.lower() == ".github":
-            return RemotePolicy(own, inherited=False)
+            return RemotePolicy(own, False, repository, own_path)
         shared = f"{owner}/.github"
         try:
-            inherited = self._discover(shared, f"{shared}:")
+            inherited, path = self._discover(shared, f"{shared}:")
         except NotFoundError:
-            return RemotePolicy(own, inherited=False)
-        return RemotePolicy(inherited, inherited.policy is not None or bool(inherited.skipped))
+            return RemotePolicy(own, False, repository)
+        is_used = inherited.policy is not None or bool(inherited.skipped)
+        return RemotePolicy(inherited, is_used, shared, path)
 
-    def _discover(self, repository: str, prefix: str) -> Discovery:
+    def commits(
+        self, repository: str, path: str, limit: int
+    ) -> list[tuple[str, datetime, datetime]]:
+        """The newest commits that changed a file: hash, author date, committer date."""
+        url = f"{API}/repos/{repository}/commits?path={quote(path, safe='')}&per_page={limit}"
+        items = _parse(self._get(url, JSON_TYPE, MAX_JSON_BYTES))
+        found: list[tuple[str, datetime, datetime]] = []
+        for item in items if isinstance(items, list) else [None]:
+            match item:
+                case {
+                    "sha": str(sha),
+                    "commit": {
+                        "author": {"date": str(author)},
+                        "committer": {"date": str(committer)},
+                    },
+                } if sha.isalnum():
+                    try:
+                        dates = [datetime.fromisoformat(d) for d in (author, committer)]
+                    except ValueError as error:
+                        raise GitHubError(UNEXPECTED) from error
+                    if any(date.tzinfo is None for date in dates):
+                        raise GitHubError(UNEXPECTED)
+                    found.append((sha, dates[0], dates[1]))
+                case _:
+                    raise GitHubError(UNEXPECTED)
+        return found
+
+    def file_at(self, repository: str, path: str, sha: str) -> bytes:
+        """A file as it was in one commit. Empty if it did not exist."""
+        url = f"{API}/repos/{repository}/contents/{quote(path)}?ref={sha}"
+        try:
+            return self._get(url, RAW_TYPE, MAX_POLICY_BYTES + 1).body
+        except NotFoundError:
+            return b""
+
+    def _discover(self, repository: str, prefix: str) -> tuple[Discovery, str]:
+        """Also returns the path of the policy without the prefix."""
         root = self._tree(repository, "HEAD")
         policy: PolicyFile | None = None
+        policy_path = ""
         others: list[str] = []
         skipped: list[SkippedFile] = []
         for wanted in POLICY_DIRECTORIES:
@@ -134,8 +176,8 @@ class GitHubClient:
                         reason = "symlink that does not lead to a file in the repository"
                         skipped.append(SkippedFile(prefix + path, reason))
                     else:
-                        policy = read_policy(data, prefix + path)
-        return Discovery(policy, tuple(others), tuple(skipped))
+                        policy, policy_path = read_policy(data, prefix + path), path
+        return Discovery(policy, tuple(others), tuple(skipped)), policy_path
 
     def _tree(self, repository: str, sha: str) -> "list[_Entry]":
         try:
@@ -170,13 +212,9 @@ class GitHubClient:
             return None
 
     def _json(self, path: str) -> dict[str, object]:
-        response = self._get(API + path, JSON_TYPE, MAX_JSON_BYTES)
-        try:
-            document = json.loads(response.body)
-        except (ValueError, RecursionError):
-            document = None
-        if response.truncated or not isinstance(document, dict):
-            raise GitHubError("GitHub sent an unexpected answer")
+        document = _parse(self._get(API + path, JSON_TYPE, MAX_JSON_BYTES))
+        if not isinstance(document, dict):
+            raise GitHubError(UNEXPECTED)
         return document
 
     def _get(self, url: str, accept: str, max_bytes: int) -> Response:
@@ -206,6 +244,14 @@ class GitHubClient:
         if status == 409:
             raise _EmptyRepositoryError("the repository is empty")
         raise GitHubError(f"GitHub returned HTTP {status}")
+
+
+def _parse(response: Response) -> object:
+    try:
+        document: object = None if response.truncated else json.loads(response.body)
+    except (ValueError, RecursionError):
+        return None
+    return document
 
 
 class _EmptyRepositoryError(GitHubError):

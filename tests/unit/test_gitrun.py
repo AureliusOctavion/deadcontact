@@ -40,6 +40,15 @@ def test_repository_settings_cannot_run_a_program(tmp_path: Path) -> None:
     assert not marker.exists()
 
 
+def test_signatures_are_never_checked(tmp_path: Path) -> None:
+    """Checking one would start the program that the repository's settings name."""
+    repository = make_repository(tmp_path)
+    with (repository / ".git" / "config").open("a") as file:
+        file.write("[log]\n\tshowSignature = true\n")
+
+    assert run_git(repository, "config", "--get", "log.showSignature") == "false\n"
+
+
 def test_environment_cannot_redirect_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     here = make_repository(tmp_path / "here")
     elsewhere = make_repository(tmp_path / "elsewhere")

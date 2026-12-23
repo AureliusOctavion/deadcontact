@@ -15,6 +15,11 @@ class UnsafePathError(Exception):
     """The candidate must not be read."""
 
 
+def is_policy_path(path: str) -> bool:
+    folder, _, name = path.lower().rpartition("/")
+    return folder in POLICY_DIRECTORIES and name in POLICY_NAMES
+
+
 def find_local_policy(root: Path) -> Discovery:
     """Return the first usable policy file. Raises OSError if ``root`` cannot be listed."""
     root = root.resolve(strict=True)

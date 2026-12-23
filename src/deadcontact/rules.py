@@ -454,8 +454,9 @@ def _notes(facts: ContactFacts) -> list[str]:
     if registration.rdap is RdapOutcome.NO_RDAP_SERVICE:
         return [f"The registration of {domain} could not be checked: its TLD has no RDAP service."]
     if registration.registered_on is not None and facts.added_on is None:
+        reason = f" ({facts.added_detail})" if facts.added_detail else ""
         return [
-            f"It is not known when the {domain} contact was added, so its age was not compared "
-            "with the registration date."
+            f"It is not known when the {domain} contact was added{reason}, so its age was not "
+            "compared with the registration date."
         ]
     return []

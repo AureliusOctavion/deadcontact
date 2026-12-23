@@ -216,6 +216,34 @@ GitHub.
 arguments, ignores the user's and system's git settings, and disables hooks, pagers, the file
 monitor and all network access.
 
+## Milestone 5 (2026-12-22)
+
+### `git log -G` instead of `-S`
+The specification names `-S`, which only reports commits that change *how often* a text occurs. It
+misses a commit that replaces a longer address, such as `my-sec@foo.dev`, with `sec@foo.dev`. `-G`
+reports every commit that changes a line containing the text.
+
+### A search result is not enough
+The old version of the file is read, and the contact must be extracted from it. This excludes parts
+of longer addresses and contacts in HTML comments.
+
+### When in doubt, the later date
+A date that is too early could cause a false DC004, so uncertain cases lean the other way:
+- The later of the author date and the commit date is used.
+- Renames are followed, but only between places where a policy can live. Git also follows copies, so
+  the date could otherwise come from a README or from another project's policy.
+- GitHub's API does not follow renames, so a moved policy counts from the day it was moved.
+- Dates before 1990 are ignored, because broken clocks often report 1970.
+
+**Tradeoff:** some real cases of DC004 are missed.
+
+### A contact that was removed and added again
+The first time counts, as specified.
+
+### When history is read
+Only if the registry gave a registration date, since there is nothing to compare otherwise. For
+GitHub, versions are read from the oldest until the contact is found, to save requests.
+
 ## Known limitations to document
 - A recently expired domain that the registrar has parked can still look healthy.
 - Nearly every link in a policy headed "Reporting a vulnerability" counts as a reporting link.
