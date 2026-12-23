@@ -83,6 +83,20 @@ DnsAnswers = tuple[DnsOutcome, ...]
 """One outcome per resolver that was asked."""
 
 
+def settle(answers: DnsAnswers) -> DnsOutcome | None:
+    """Combine the resolvers' answers. None: they disagree or none was conclusive.
+
+    NXDOMAIN counts only if at least two resolvers were asked and all of them said so.
+    """
+    if DnsOutcome.NXDOMAIN in answers:
+        agreed = len(answers) >= 2 and set(answers) == {DnsOutcome.NXDOMAIN}
+        return DnsOutcome.NXDOMAIN if agreed else None
+    for conclusive in (DnsOutcome.ANSWER, DnsOutcome.NO_DATA):
+        if conclusive in answers:
+            return conclusive
+    return None
+
+
 class RdapOutcome(StrEnum):
     REGISTERED = "registered"
     NOT_FOUND = "not found"

@@ -68,5 +68,8 @@ src = ["src", "tests"]
 # S: security checks, B: likely bugs, UP: modern syntax, I: import order
 select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
 
+[tool.ruff.lint.isort]
+known-first-party = ["deadcontact", "fakes"]
+
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"] # assert is how pytest tests are written

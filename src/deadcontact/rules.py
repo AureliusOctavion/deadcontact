@@ -26,13 +26,14 @@ from deadcontact.models import (
     Summary,
     UrlCheck,
     UrlOutcome,
+    settle,
 )
 
 HISTORY_TOLERANCE = timedelta(days=7)
 ENDING_STATUSES = ("redemptionperiod", "pendingdelete")  # compared without spaces or case
 
 _REPLACE = (
-    "Replace it with a contact you control, or enable GitHub private vulnerability reporting."
+    "replace it with a contact you control, or enable GitHub private vulnerability reporting."
 )
 _RULES = (
     Rule(
@@ -41,7 +42,7 @@ _RULES = (
         Confidence.HIGH,
         "The contact's domain appears unregistered",
         "Whoever registers the domain can receive vulnerability reports meant for this project.",
-        f"If the domain was yours and can still be recovered, renew it. Otherwise: {_REPLACE}",
+        f"If the domain was yours and can still be recovered, renew it. Otherwise, {_REPLACE}",
     ),
     Rule(
         "DC002",
@@ -59,7 +60,7 @@ _RULES = (
         "The contact's domain is about to be released",
         "The registration has lapsed. Once the domain is released, anyone can register it and "
         "receive reports meant for this project.",
-        f"Renew the domain now if it is yours. Otherwise: {_REPLACE}",
+        f"Renew the domain now if it is yours. Otherwise, {_REPLACE}",
     ),
     Rule(
         "DC004",
@@ -68,7 +69,7 @@ _RULES = (
         "The domain was registered after the contact was added",
         "The original owner may have lost the domain, and someone else may control it now. This "
         "is a possibility, not proof: the contact may also have been wrong from the start.",
-        f"Confirm that you control the domain. If you do not: {_REPLACE}",
+        f"Confirm that you control the domain. If you do not, {_REPLACE}",
     ),
     Rule(
         "DC005",
@@ -77,7 +78,7 @@ _RULES = (
         "The contact's domain does not exist in DNS",
         "Reports sent there are lost. The domain may also be unregistered, but that could not be "
         "confirmed.",
-        f"Check the domain's registration and DNS settings. If it is not yours: {_REPLACE}",
+        f"Check the domain's registration and DNS settings. If it is not yours, {_REPLACE}",
     ),
     Rule(
         "DC006",
@@ -85,7 +86,7 @@ _RULES = (
         Confidence.HIGH,
         "The contact's domain cannot receive mail",
         "Reports sent to this address are lost.",
-        f"Correct the domain's MX records. If you no longer use it: {_REPLACE}",
+        f"Correct the domain's MX records. If you no longer use it, {_REPLACE}",
     ),
     Rule(
         "DC007",
@@ -282,29 +283,15 @@ def _judge_contact(facts: ContactFacts, project: ProjectFacts) -> _Verdict:
 # --- Domain registration ------------------------------------------------------------------------
 
 
-def _settle(answers: DnsAnswers) -> DnsOutcome | None:
-    """Combine the resolvers' answers. None: they disagree or none was conclusive.
-
-    NXDOMAIN counts only if at least two resolvers were asked and all of them said so.
-    """
-    if DnsOutcome.NXDOMAIN in answers:
-        agreed = len(answers) >= 2 and set(answers) == {DnsOutcome.NXDOMAIN}
-        return DnsOutcome.NXDOMAIN if agreed else None
-    for conclusive in (DnsOutcome.ANSWER, DnsOutcome.NO_DATA):
-        if conclusive in answers:
-            return conclusive
-    return None
-
-
 def _describe(answers: DnsAnswers) -> str:
-    return " and ".join(answer.value for answer in answers) or "no answer"
+    return " and ".join(dict.fromkeys(answer.value for answer in answers)) or "no answer"
 
 
 def _appears_unregistered(registration: Registration) -> bool:
     """The most serious claim, so two independent sources must agree in this run."""
     return (
         registration.rdap is RdapOutcome.NOT_FOUND
-        and _settle(registration.dns) is DnsOutcome.NXDOMAIN
+        and settle(registration.dns) is DnsOutcome.NXDOMAIN
         and not registration.from_cache
     )
 
@@ -312,7 +299,7 @@ def _appears_unregistered(registration: Registration) -> bool:
 def _judge_registration(registration: Registration) -> _Verdict:
     """WORKS means that the domain exists and its service is worth checking."""
     domain, rdap = registration.domain, registration.rdap
-    dns = _settle(registration.dns)
+    dns = settle(registration.dns)
     observed = (
         f"{domain}: the registration lookup returned {rdap.value!r} and DNS returned "
         f"{_describe(registration.dns)!r}"
@@ -364,11 +351,11 @@ def _judge_mail(mail: MailService | None) -> _Verdict:
 
     if mail.null_mx:
         return dead("has a null MX record, which means that it accepts no mail")
-    match _settle(mail.mx):
+    match settle(mail.mx):
         case DnsOutcome.ANSWER:
             return _judge_mail_targets(mail)
         case DnsOutcome.NO_DATA:
-            address = _settle(mail.address)
+            address = settle(mail.address)
             if address is DnsOutcome.ANSWER:
                 return _WORKS  # RFC 5321 section 5.1: the host itself is the mail server
             if address is None:
@@ -384,7 +371,7 @@ def _judge_mail(mail: MailService | None) -> _Verdict:
 
 
 def _judge_mail_targets(mail: MailService) -> _Verdict:
-    states = [_settle(target.address) for target in mail.targets]
+    states = [settle(target.address) for target in mail.targets]
     if DnsOutcome.ANSWER in states:
         channel = Channel.WORKS
     elif None in states:

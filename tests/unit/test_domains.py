@@ -2,7 +2,12 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from deadcontact.domains import InvalidDomainError, is_placeholder_domain, normalize_domain
+from deadcontact.domains import (
+    InvalidDomainError,
+    is_placeholder_domain,
+    normalize_domain,
+    registrable_domain,
+)
 
 
 @pytest.mark.parametrize(
@@ -63,3 +68,19 @@ def test_placeholder(text: str) -> None:
 @pytest.mark.parametrize("text", ["notexample.com", "example.dev", "example.com.dev", "yours.dev"])
 def test_not_placeholder(text: str) -> None:
     assert not is_placeholder_domain(text)
+
+
+@pytest.mark.parametrize(
+    ("domain", "expected"),
+    [
+        ("quillfern.dev", "quillfern.dev"),
+        ("a.b.quillfern.dev", "quillfern.dev"),
+        ("mail.foo.co.uk", "foo.co.uk"),
+        ("project.github.io", "github.io"),  # private suffixes are not used
+        ("co.uk", None),
+        ("a.b.nosuchtld", "b.nosuchtld"),
+        ("a.xn--fiqs8s", "a.xn--fiqs8s"),
+    ],
+)
+def test_registrable_domain(domain: str, expected: str | None) -> None:
+    assert registrable_domain(domain) == expected

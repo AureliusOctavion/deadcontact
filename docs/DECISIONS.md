@@ -134,6 +134,50 @@ status could not be read; the note says so.
 A timeout, or a page that a safety check refuses to open, is DC200. Only certificate errors, failed
 connections and missing hosts, seen twice, are DC010.
 
+## Milestone 3 (2026-12-22)
+
+### `safehttp.py`: one place for all HTTP
+Not in the planned layout. RDAP and page checks both need the same protection against requests to
+internal systems, so it has its own module and every request goes through it.
+
+- **Stricter than Python's own check.** `is_global` accepts multicast and IPv6 forms that can carry
+  an internal IPv4 address, such as NAT64. Only ordinary public addresses are allowed.
+- **A new connection for every request.** Connections are made to IP addresses, so a shared pool
+  could reuse a connection whose certificate was checked for a different hostname. **Tradeoff:**
+  slightly slower.
+- **No compression**, so a small response cannot expand into a huge one.
+
+### Resolving names for HTTP
+The tool's own two resolvers are used, not the operating system's, so `--resolver` applies to
+everything.
+
+### Unreachable resolvers
+If a resolver has never replied, and a probe for the root zone also fails, it is not asked again in
+that run. Without this, a scan on a network that blocks DNS would take many minutes. Its lookups
+count as timeouts, which are always inconclusive.
+
+### Dangling aliases
+If a name exists but is an alias for a name that does not, the outcome is "no data", because the
+name itself does exist.
+
+### What is cached
+Only RDAP answers and the IANA server list. DNS is always looked up live, so a fixed MX record is
+seen at once. If DNS says that a domain does not exist, a cached RDAP answer is looked up again.
+
+### Mail servers that resolve
+RDAP is only asked about a mail server's domain if the server has no address. A name with an
+address is under a domain that exists, so DC002 could not apply.
+
+### RDAP "not found" after a redirect
+Trusted only from the server that IANA lists. After a redirect to another server it is an error.
+
+### Limits against hostile input
+At most 100 contacts per scan and 10 mail servers per domain are checked. Further contacts are
+reported as DC200, not dropped silently.
+
 ## Known limitations to document
 - A recently expired domain that the registrar has parked can still look healthy.
 - Nearly every link in a policy headed "Reporting a vulnerability" counts as a reporting link.
+- Some networks answer all DNS requests themselves, whichever resolver is asked. The two resolvers
+  are then a single source. DC001 still needs the registry's own answer over verified HTTPS, so such
+  a network cannot cause it alone, but a DNS filter there can cause a false DC005.
