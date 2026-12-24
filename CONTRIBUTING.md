@@ -28,6 +28,12 @@ uv run ruff format . && uv run ruff check . && uv run mypy
 - Please ask in an issue before you add a dependency.
 - Record design choices in [docs/DECISIONS.md](docs/DECISIONS.md).
 
+## Releases
+
+1. Set the version in `pyproject.toml`, run `uv lock`, and date the entry in `CHANGELOG.md`.
+2. When CI has passed on `main`, push a tag such as `v0.1.0` and create a GitHub release from it.
+3. Put the commit of the release into `docs/examples/workflow.yml`.
+
 ## Generated files
 
 After an intended change to a report or a rule, update the snapshots and `docs/RULES.md`, then

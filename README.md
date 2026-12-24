@@ -28,7 +28,7 @@ This tool cannot confirm that a mailbox exists or that anyone reads it.
 
 ## Install
 
-You need Python 3.11 or newer and [uv](https://docs.astral.sh/uv/). The package is not on PyPI yet.
+You need Python 3.11 or newer and [uv](https://docs.astral.sh/uv/). The package is not on PyPI.
 
 ```sh
 uv tool install git+https://github.com/AureliusOctavion/deadcontact

@@ -315,6 +315,10 @@ that it cannot tell whether the form works.
 ### Tests are not in the source package
 They read files such as `action.yml` and the workflows, which the package does not contain.
 
+### Released on GitHub only
+The package is not published to PyPI. **Tradeoff:** the install command is longer, and the name
+`deadcontact` on PyPI is not reserved, so the README says that the package is not there.
+
 ## Known limitations
 The README lists the main ones. In more detail:
 
