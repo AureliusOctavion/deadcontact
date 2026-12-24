@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/deadcontact-logo.png" width="210" alt="Deadcontact logo, an envelope with a broken delivery route">
+</p>
+
 # deadcontact
 
 Projects publish a security contact so that researchers can report vulnerabilities privately, but
